@@ -6,6 +6,7 @@ import { Drawer } from "vaul";
 import { fetchLyrics, getCachedLyrics } from "./lyrics-cache";
 import { AudioShareDialog } from "./audio-share-dialog";
 import { LyricsShareCard } from "./lyrics-card-preview";
+import { SETTINGS_KEYS, getAppSetting } from "../../utils/settings";
 
 export { LyricsShareCard };
 
@@ -59,6 +60,7 @@ export function getLyricsScrollBehavior(prefersReducedMotion) {
 
 function scrollActiveLineIntoView(list, activeLine) {
   if (!list || !activeLine) return;
+  if (!getAppSetting(SETTINGS_KEYS.AUTOSCROLL_LYRICS)) return;
   const top = activeLine.offsetTop - list.clientHeight / 2 + activeLine.offsetHeight / 2;
   const reducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
   list.scrollTo({ top: Math.max(0, top), behavior: getLyricsScrollBehavior(reducedMotion) });
@@ -71,6 +73,7 @@ export function getLyricsPreview(segments, activeIndex) {
 }
 
 function LyricsLines({ activeIndex, focusIndex, lineRefs, onSeek, segments, variant }) {
+  const showTranslation = getAppSetting(SETTINGS_KEYS.SHOW_LYRICS_TRANSLATION);
   return segments.map((segment, index) => {
     const distance = Math.min(Math.abs(index - focusIndex), 4);
     return (
@@ -88,7 +91,7 @@ function LyricsLines({ activeIndex, focusIndex, lineRefs, onSeek, segments, vari
         ) : (
           <>
             <span className={`${variant}-line-main`}>{segment.text}</span>
-            {segment.translation && (
+            {showTranslation && segment.translation && (
               <span className={`${variant}-line-translation`}>{segment.translation}</span>
             )}
           </>
@@ -385,6 +388,7 @@ export function FullscreenLyrics({ artworkUrl: _artworkUrl, media, mediaId, onSe
         {displaySegments.map((segment, index) => {
           const distance = Math.max(Math.min(index - focusIndex, 4), -4);
           const active = index === activeIndex;
+          const showTranslation = getAppSetting(SETTINGS_KEYS.SHOW_LYRICS_TRANSLATION);
           return (
             <button
               key={`${segment.start}-${index}`}
@@ -400,7 +404,7 @@ export function FullscreenLyrics({ artworkUrl: _artworkUrl, media, mediaId, onSe
               ) : (
                 <>
                   <span className="fullscreen-lyrics-line-main">{segment.text}</span>
-                  {segment.translation && (
+                  {showTranslation && segment.translation && (
                     <span className="fullscreen-lyrics-line-translation">{segment.translation}</span>
                   )}
                 </>

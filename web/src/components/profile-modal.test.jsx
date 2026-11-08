@@ -29,7 +29,9 @@ describe("ProfileModal", () => {
     expect(markup).toContain('class="settings-tabs profile-modal-tabs"');
     expect(markup).toContain('class="settings-tab-label">Profile</span>');
     expect(markup).toContain('class="settings-tab-label">Security</span>');
-    expect(markup).toContain('class="settings-tab-label">EQ</span>');
+    expect(markup).toContain('class="profile-modal-settings-shortcut-btn"');
+    expect(markup).toContain("Pengaturan &amp; EQ Audio</span>");
+    expect(markup).not.toContain('class="settings-tab-label">EQ</span>');
     expect(markup).toContain('id="profile-username"');
     expect(markup).toContain('value="alice"');
     expect(markup).toContain("Profile Picture &amp; Credits</strong>");

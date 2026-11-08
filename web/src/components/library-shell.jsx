@@ -21,6 +21,7 @@ import { faPlay } from "@fortawesome/free-solid-svg-icons/faPlay";
 import { faXmark } from "@fortawesome/free-solid-svg-icons/faXmark";
 import { faCircleUser } from "@fortawesome/free-solid-svg-icons/faCircleUser";
 import { ProfileModal } from "./profile-modal";
+import { SettingsModal } from "./settings-modal";
 import { ThemeToggle } from "./theme-toggle";
 import { Link, useLocation } from "react-router-dom";
 import { api, apiUrl, categoryThumbnailUrl, profilePictureUrl, readJsonArray } from "../api";
@@ -256,6 +257,7 @@ function GlobalSidebar({ access, categories, categoriesLoading }) {
   const [categoriesOpen, setCategoriesOpen] = useState(false);
   const [masterOpen, setMasterOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [wrappedAvailable, setWrappedAvailable] = useState(() => {
     if (typeof window === "undefined") return false;
     try {
@@ -546,7 +548,22 @@ function GlobalSidebar({ access, categories, categoriesLoading }) {
               <small className="global-sidebar-profile-tier">{access?.description || (tier >= 100 ? "Administrator" : "Standard User")}</small>
             </span>
           </button>
-          <ThemeToggle className="global-sidebar-theme-btn" />
+          <div className="global-sidebar-footer-controls">
+            <button
+              type="button"
+              className="global-sidebar-settings-btn"
+              onClick={() => {
+                close();
+                setSettingsOpen(true);
+              }}
+              aria-label="Open settings"
+              title="Settings & Audio EQ"
+            >
+              <FontAwesomeIcon icon={faGear} />
+              <span>Settings</span>
+            </button>
+            <ThemeToggle className="global-sidebar-theme-btn" />
+          </div>
           <div className="global-sidebar-version" title={`Dogmedia Web ${APP_VERSION_LABEL}`}>
             <span>Web Client</span>
             <span className="global-sidebar-version-badge">{APP_VERSION_LABEL}</span>
@@ -656,6 +673,12 @@ function GlobalSidebar({ access, categories, categoriesLoading }) {
       <ProfileModal
         isOpen={profileOpen}
         onClose={() => setProfileOpen(false)}
+        access={access}
+        onOpenSettings={() => setSettingsOpen(true)}
+      />
+      <SettingsModal
+        isOpen={settingsOpen}
+        onClose={() => setSettingsOpen(false)}
         access={access}
       />
       {queueNotice && <div className="global-sidebar-queue-notice" role="status">{queueNotice}</div>}

@@ -1132,8 +1132,8 @@ select:focus-visible {
 .lyrics-line:hover { color: var(--text-secondary); opacity: .75; background: color-mix(in srgb, var(--surface) 25%, transparent); }
 .lyrics-line.active { color: var(--text); opacity: 1; font-weight: 750; padding-left: 18px; }
 .lyrics-line-text { display: block; }
-.lyrics-line-translation { display: block; font-size: 0.65em; font-weight: 600; opacity: 0.72; line-height: 1.25; margin-top: 4px; letter-spacing: normal; }
-.lyrics-line.active .lyrics-line-translation { opacity: 0.88; }
+.lyrics-line-translation { display: block; font-size: 0.52em; font-weight: 500; opacity: 0.55; line-height: 1.2; margin-top: 2px; letter-spacing: normal; color: var(--text-muted); }
+.lyrics-line.active .lyrics-line-translation { opacity: 0.72; color: var(--text-muted); }
 .lyrics-line.instrumental { color: var(--text-tertiary); font-size: 20px; font-weight: 750; letter-spacing: 0; opacity: .45; padding: 6px 12px; }
 .lyrics-line.instrumental.active { color: var(--signal); opacity: .95; }
 .lyrics-lines p.lyrics-empty { color: var(--text-tertiary); font-size: 16px; font-weight: 500; font-style: italic; padding: 24px 12px; }
