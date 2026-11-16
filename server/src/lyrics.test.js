@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { LyricsValidationError, normalizeWhisperLyrics, upsertUploadedLyrics } from "./lyrics.js";
 import {
   DEFAULT_LRCLIB_API_URL,
@@ -19,7 +19,7 @@ import {
   pickBestSearchMatch,
   resolveLrclibLyrics,
 } from "./lrclib.js";
-import { resolveMediaLyrics } from "./routes/lyrics.js";
+import { resolveMediaLyrics, ensureAudioLrclibLyrics } from "./routes/lyrics.js";
 
 describe("normalizeWhisperLyrics", () => {
   it("keeps line timing and drops Whisper diagnostic data", () => {
@@ -448,24 +448,17 @@ describe("resolveMediaLyrics", () => {
     })).rejects.toBeInstanceOf(LrclibProviderError);
   });
 
-  it("refreshes stale LRCLIB lyrics and updates the database", async () => {
+  it("retains existing LRCLIB lyrics indefinitely without periodic re-validation", async () => {
     const staleDate = new Date(Date.now() - 8 * 24 * 60 * 60 * 1000).toISOString();
-    const newPersistedAt = new Date().toISOString();
     const pgCalls = [];
     const pg = {
       async query(sql, params) {
         pgCalls.push({ sql, params });
-        return {
-          rows: [{
-            media_id: 7,
-            language: null,
-            segments: [{ start: 0, end: 2, text: "Better lyrics from provider" }],
-            updated_at: newPersistedAt,
-          }],
-        };
+        return { rows: [] };
       },
     };
     const redis = createRedis(null);
+    const fetchMock = vi.fn();
     const result = await resolveMediaLyrics({
       ...uploadedRow,
       lyrics_source: "lrclib",
@@ -476,43 +469,7 @@ describe("resolveMediaLyrics", () => {
       pg,
       redis,
       config: { apiUrl: "https://lrclib.net", timeoutMs: 5000, refreshMs: DEFAULT_LRCLIB_REFRESH_MS },
-      fetchImpl: async () => new Response(JSON.stringify({
-        id: 1,
-        trackName: "Song",
-        artistName: "Artist",
-        syncedLyrics: "[00:00.00] Better lyrics from provider\n[00:02.00] End",
-      }), { status: 200, headers: { "content-type": "application/json" } }),
-    });
-
-    expect(result).toEqual({
-      mediaId: 7,
-      language: null,
-      segments: [{ start: 0, end: 2, text: "Better lyrics from provider" }],
-      updatedAt: newPersistedAt,
-    });
-    expect(pgCalls[0].sql).toContain("INSERT INTO media_lyrics");
-    expect(pgCalls[0].sql).toContain("updated_at = NOW()");
-  });
-
-  it("gracefully retains existing lyrics when periodic refresh encounters provider error", async () => {
-    const staleDate = new Date(Date.now() - 8 * 24 * 60 * 60 * 1000).toISOString();
-    const pg = {
-      async query() {
-        throw new Error("should not run update query on provider error");
-      },
-    };
-    const redis = createRedis(null);
-    const result = await resolveMediaLyrics({
-      ...uploadedRow,
-      lyrics_source: "lrclib",
-      lookup_title: "Song",
-      lookup_artists: "Artist",
-      updated_at: staleDate,
-    }, {
-      pg,
-      redis,
-      config: { apiUrl: "https://lrclib.net", timeoutMs: 5000, refreshMs: DEFAULT_LRCLIB_REFRESH_MS },
-      fetchImpl: async () => new Response(null, { status: 500 }),
+      fetchImpl: fetchMock,
     });
 
     expect(result).toEqual({
@@ -521,40 +478,9 @@ describe("resolveMediaLyrics", () => {
       segments: uploadedRow.segments,
       updatedAt: staleDate,
     });
-  });
-
-  it("retains existing lyrics and touches updated_at when periodic refresh returns 404", async () => {
-    const staleDate = new Date(Date.now() - 8 * 24 * 60 * 60 * 1000).toISOString();
-    const pgCalls = [];
-    const pg = {
-      async query(sql, params) {
-        pgCalls.push({ sql, params });
-        return { rowCount: 1 };
-      },
-    };
-    const redis = createRedis(null);
-    const result = await resolveMediaLyrics({
-      ...uploadedRow,
-      lyrics_source: "lrclib",
-      lookup_title: "Song",
-      lookup_artists: "Artist",
-      updated_at: staleDate,
-    }, {
-      pg,
-      redis,
-      config: { apiUrl: "https://lrclib.net", timeoutMs: 5000, refreshMs: DEFAULT_LRCLIB_REFRESH_MS },
-      fetchImpl: async () => new Response(null, { status: 404 }),
-    });
-
-    expect(result).toEqual({
-      mediaId: 7,
-      language: "en",
-      segments: uploadedRow.segments,
-      updatedAt: staleDate,
-    });
-    expect(pgCalls).toHaveLength(1);
-    expect(pgCalls[0].sql).toContain("UPDATE media_lyrics SET updated_at = NOW() WHERE media_id = $1 AND source = 'lrclib'");
-    expect(pgCalls[0].sql).not.toContain("DELETE");
+    // Verifies that fetch is NEVER called because lyrics are kept permanently without 7-day expiration
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(pgCalls).toHaveLength(0);
   });
 });
 
@@ -735,5 +661,63 @@ describe("LRCLIB Synced Lyrics Integration", () => {
   it("generates v2 cache key with sha256 of artist and song", () => {
     const key = getLrclibCacheKey("Evanescence", "Who Will You Follow");
     expect(key).toMatch(/^lyrics:lrclib:v2:[0-9a-f]{64}$/);
+  });
+});
+
+describe("ensureAudioLrclibLyrics", () => {
+  it("queries LRCLIB for audio track and persists it before returning", async () => {
+    const pgCalls = [];
+    const pg = {
+      async query(sql, params) {
+        pgCalls.push({ sql, params });
+        return {
+          rows: [{
+            media_id: 12,
+            language: "en",
+            segments: [{ start: 0, end: 5, text: "Lyrics" }],
+            updated_at: "2026-11-08T00:00:00.000Z",
+          }],
+        };
+      },
+    };
+    const redis = createRedis(null);
+    const result = await ensureAudioLrclibLyrics({
+      media_id: 12,
+      title: "Hysteria",
+      artists: "Muse",
+      duration: 227,
+      mime_type: "audio/flac",
+    }, {
+      pg,
+      redis,
+      config: { apiUrl: "https://lrclib.net", timeoutMs: 5000 },
+      fetchImpl: async () => new Response(JSON.stringify({
+        syncedLyrics: "[00:00.00] Lyrics\n[00:05.00]",
+      }), { status: 200, headers: { "content-type": "application/json" } }),
+    });
+
+    expect(result).toMatchObject({
+      mediaId: 12,
+      segments: expect.any(Array),
+    });
+    expect(pgCalls.some((c) => c.sql.includes("INSERT INTO media_lyrics"))).toBe(true);
+  });
+
+  it("respects uploaded custom lyrics without consulting LRCLIB", async () => {
+    const uploadedRow = {
+      media_id: 15,
+      title: "Song",
+      artists: "Artist",
+      mime_type: "audio/flac",
+      lyrics_source: "uploaded",
+      segments: [{ start: 1, end: 3, text: "Custom" }],
+      language: "en",
+    };
+    let called = false;
+    const result = await ensureAudioLrclibLyrics(uploadedRow, {
+      fetchImpl: async () => { called = true; },
+    });
+    expect(result.segments).toEqual([{ start: 1, end: 3, text: "Custom" }]);
+    expect(called).toBe(false);
   });
 });

@@ -39,6 +39,7 @@ import { useEqualizer } from "./global-player/use-equalizer";
 import { runViewTransition } from "../utils/view-transitions";
 import { animateCollectionAdd, captureCollectionOrigin } from "./collection-flight";
 import { getPlaybackDocumentTitle } from "./global-player/document-title";
+import { SETTINGS_KEYS, getAppSetting } from "../utils/settings";
 
 const PlayerContext = createContext(null);
 const PlayerLibraryContext = createContext(null);
@@ -1433,6 +1434,12 @@ export function GlobalPlayerProvider({ children }) {
   const applyResumePosition = useCallback(() => {
     if (appliedResumeRef.current || resumePos == null || !mediaRef.current) return;
 
+    if (!getAppSetting(SETTINGS_KEYS.AUTO_RESUME)) {
+      appliedResumeRef.current = true;
+      setResumePos(null);
+      return;
+    }
+
     const nextDuration = Math.floor(mediaRef.current.duration || duration || currentMedia?.duration || 0);
     if (resumePos < 2 || (nextDuration && resumePos >= nextDuration - 3)) {
       appliedResumeRef.current = true;
@@ -1879,6 +1886,12 @@ export function GlobalPlayerProvider({ children }) {
       return;
     }
 
+    if (!getAppSetting(SETTINGS_KEYS.AUTOPLAY_NEXT)) {
+      setPaused(true);
+      setShouldAutoPlay(false);
+      return;
+    }
+
     if (action === "advance") {
       advance("next", { skipCurrent: false, trigger: "system" });
       return;
@@ -2012,6 +2025,8 @@ export function GlobalPlayerProvider({ children }) {
 
       if (!currentMedia || isImage) return;
 
+      if (!getAppSetting(SETTINGS_KEYS.KEYBOARD_SHORTCUTS)) return;
+
       if (shouldHandleSpaceKey(event)) {
         event.preventDefault();
         togglePlayback();
@@ -2112,6 +2127,8 @@ export function GlobalPlayerProvider({ children }) {
     volume,
   ]);
 
+  const isLikedCallback = useCallback((mediaId) => likedIds.has(Number(mediaId)), [likedIds]);
+
   const contextValue = useMemo(() => ({
     addCategoryToQueue,
     addToQueue,
@@ -2120,7 +2137,7 @@ export function GlobalPlayerProvider({ children }) {
     currentMedia,
     hasNext,
     hasPrev,
-    isLiked: (mediaId) => likedIds.has(Number(mediaId)),
+    isLiked: isLikedCallback,
     likedIds,
     lyrics,
     lyricsLoading,
@@ -2138,20 +2155,22 @@ export function GlobalPlayerProvider({ children }) {
     stopPlayback,
     togglePlayback,
     toggleLike,
-  }), [addCategoryToQueue, addToQueue, advance, clearQueue, currentMedia, duration, hasNext, hasPrev, hiddenQueueIds, likedIds, lyrics, lyricsLoading, openFullPlayer, paused, playMedia, playNext, position, queueTotal, removeFromQueue, reorderQueue, seek, stopPlayback, toggleLike, togglePlayback]);
+  }), [addCategoryToQueue, addToQueue, advance, clearQueue, currentMedia, duration, hasNext, hasPrev, hiddenQueueIds, isLikedCallback, likedIds, lyrics, lyricsLoading, openFullPlayer, paused, playMedia, playNext, position, queueTotal, removeFromQueue, reorderQueue, seek, stopPlayback, toggleLike, togglePlayback]);
 
   const libraryContextValue = useMemo(() => ({
     addCategoryToQueue,
     addToQueue,
     currentMedia,
     isFullPlayer,
-    isLiked: (mediaId) => likedIds.has(Number(mediaId)),
+    isLiked: isLikedCallback,
     likedIds,
+    paused,
     playMedia,
     playNext,
     stopPlayback,
     toggleLike,
-  }), [addCategoryToQueue, addToQueue, currentMedia, isFullPlayer, likedIds, playMedia, playNext, stopPlayback, toggleLike]);
+    togglePlayback,
+  }), [addCategoryToQueue, addToQueue, currentMedia, isFullPlayer, isLikedCallback, likedIds, paused, playMedia, playNext, stopPlayback, toggleLike, togglePlayback]);
 
   return (
     <PlayerLibraryContext.Provider value={libraryContextValue}>

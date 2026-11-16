@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { memo, useEffect, useState } from "react";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faCheck } from "@fortawesome/free-solid-svg-icons/faCheck";
 import { faCopy } from "@fortawesome/free-solid-svg-icons/faCopy";
@@ -43,7 +43,7 @@ export function playbackStateLabels(session) {
   return labels;
 }
 
-export function NowPlayingCard({ session, index }) {
+export const NowPlayingCard = memo(function NowPlayingCard({ session, index }) {
   const [renderNow, setRenderNow] = useState(() => Date.now());
   const [imgFailed, setImgFailed] = useState(false);
   const [avatarFailed, setAvatarFailed] = useState(false);
@@ -200,6 +200,6 @@ export function NowPlayingCard({ session, index }) {
       )}
     </article>
   );
-}
+});
 
 export default NowPlayingCard;

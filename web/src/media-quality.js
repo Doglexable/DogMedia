@@ -6,7 +6,15 @@ export function normalizeMediaQuality(value) {
 }
 
 export function readMediaQuality(storage = globalThis?.localStorage) {
-  try { return normalizeMediaQuality(storage?.getItem(MEDIA_QUALITY_STORAGE_KEY)); } catch { return "high"; }
+  try {
+    const raw = storage?.getItem(MEDIA_QUALITY_STORAGE_KEY);
+    if (!raw && storage?.getItem("pfs:setting-high-quality") === "false") {
+      return "med";
+    }
+    return normalizeMediaQuality(raw);
+  } catch {
+    return "high";
+  }
 }
 
 export function actualMediaQuality(requested, available = ["ori"]) {

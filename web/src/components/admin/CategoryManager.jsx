@@ -15,6 +15,7 @@ import { CategoryTreeDnd } from "./category-tree-dnd";
 import CategoryEditModal from "./CategoryEditModal";
 import EpisodeOrderModal from "./EpisodeOrderModal";
 import MediaMetadataEditorModal from "./MediaMetadataEditorModal";
+import LyricsEditorModal from "./LyricsEditorModal";
 import MediaUploadWorkspace, { removeCategoryCover, uploadCategoryCover, uploadMediaInChunks } from "./MediaUploadWorkspace";
 import UploadQueueViewer, { BrowserTransferProgress } from "./UploadQueueViewer";
 import { ConfirmationDialog } from "../confirmation-dialog";
@@ -99,7 +100,7 @@ export default function CategoryManager() {
   const [batchFiles, setBatchFiles] = useState([]), [batchArtist, setBatchArtist] = useState(""), [batchOverrides, setBatchOverrides] = useState({});
   const [photoFile, setPhotoFile] = useState(null), [photoTitle, setPhotoTitle] = useState(""), [photoDescription, setPhotoDescription] = useState(""), [uploadingPhoto, setUploadingPhoto] = useState(false), [photoProgress, setPhotoProgress] = useState(null);
   const [uploadingMedia, setUploadingMedia] = useState(false), [uploadingBatch, setUploadingBatch] = useState(false), [uploadProgress, setUploadProgress] = useState(null), [batchProgress, setBatchProgress] = useState(null), [uploadEtaSeconds, setUploadEtaSeconds] = useState(null), [batchEtaSeconds, setBatchEtaSeconds] = useState(null), [loadingMedia, setLoadingMedia] = useState(false);
-  const [editingMedia, setEditingMedia] = useState(null), [episodeModalOpen, setEpisodeModalOpen] = useState(false), [scanningTrackOrders, setScanningTrackOrders] = useState(false);
+  const [editingMedia, setEditingMedia] = useState(null), [editingLyricsMedia, setEditingLyricsMedia] = useState(null), [episodeModalOpen, setEpisodeModalOpen] = useState(false), [scanningTrackOrders, setScanningTrackOrders] = useState(false);
   const [uploadQueueOpen, setUploadQueueOpen] = useState(false), [uploadQueueJobs, setUploadQueueJobs] = useState([]), [uploadQueueSummary, setUploadQueueSummary] = useState({ queued: 0, processing: 0, completed: 0, failed: 0 }), [uploadQueueLoading, setUploadQueueLoading] = useState(false), [uploadQueueError, setUploadQueueError] = useState("");
   const [requestHint, setRequestHint] = useState(null);
   const requestId = typeof window === "undefined" ? null : new URLSearchParams(window.location?.search || "").get("request");
@@ -542,7 +543,7 @@ export default function CategoryManager() {
                       {categoryMedia.map((media) => (
                         <div key={media.id} className="admin-media-item" style={styles.mediaItem}>
                           <div style={{ minWidth: 0 }}><div style={styles.mediaTitle} title={media.title}>{media.title}</div><div style={styles.mediaMeta}>{media.track_order != null ? `Track ${media.track_order} · ` : ""}{media.artists?.trim() ? `${media.artists} · ` : ""}{media.duration != null ? formatDuration(media.duration) : "Unknown duration"}{" · "}{media.mime_type || "Unknown type"}</div><EncodingProgress status={media.encoding_status} /></div>
-                          <div className="admin-media-actions" style={styles.rowActions}><button type="button" style={styles.button("secondary")} onClick={() => setEditingMedia(media)}>Edit</button><button type="button" style={styles.button("danger")} onClick={() => handleDeleteMedia(media)}>Delete</button></div>
+                          <div className="admin-media-actions" style={styles.rowActions}>{media.mime_type?.startsWith("audio/") && (<button type="button" style={styles.button("secondary")} onClick={() => setEditingLyricsMedia(media)}>Lirik</button>)}<button type="button" style={styles.button("secondary")} onClick={() => setEditingMedia(media)}>Edit</button><button type="button" style={styles.button("danger")} onClick={() => handleDeleteMedia(media)}>Delete</button></div>
                         </div>
                       ))}
                     </div>
@@ -628,6 +629,7 @@ export default function CategoryManager() {
           </Modal>
         )}
         <MediaMetadataEditorModal isOpen={Boolean(editingMedia)} media={editingMedia} onClose={() => setEditingMedia(null)} onSave={handleMediaSaved} onOpenUploadQueue={openUploadQueue} />
+        <LyricsEditorModal isOpen={Boolean(editingLyricsMedia)} media={editingLyricsMedia} onClose={() => setEditingLyricsMedia(null)} />
         <EpisodeOrderModal isOpen={episodeModalOpen} episodes={categoryMedia.filter((item) => item.mime_type?.startsWith("video/"))} onClose={() => setEpisodeModalOpen(false)} onSaveOrder={handleSaveVideoOrder} />
         {uploadQueueOpen && (
           <Modal title="Upload worker queue" subtitle="Monitor files waiting for or currently handled by the background worker." width={860} onClose={() => setUploadQueueOpen(false)}>

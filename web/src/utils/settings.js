@@ -33,10 +33,21 @@ export function getAppSetting(key) {
   return val === "true";
 }
 
+export function syncDocumentSettings() {
+  if (typeof document === "undefined" || !document.documentElement) return;
+  document.documentElement.dataset.animatedBars = String(getAppSetting(SETTINGS_KEYS.ANIMATED_BARS));
+  document.documentElement.dataset.compactSidebar = String(getAppSetting(SETTINGS_KEYS.COMPACT_SIDEBAR));
+}
+
+if (typeof window !== "undefined") {
+  syncDocumentSettings();
+}
+
 export function setAppSetting(key, value) {
   if (typeof window === "undefined" || !window.localStorage) return;
   const boolVal = Boolean(value);
   window.localStorage.setItem(key, String(boolVal));
+  syncDocumentSettings();
   window.dispatchEvent(new CustomEvent("pfs:settings-updated", { detail: { key, value: boolVal } }));
 }
 

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { memo, useEffect, useRef, useState } from "react";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faAlarmClock } from "@fortawesome/free-solid-svg-icons/faAlarmClock";
 import { faBackwardStep } from "@fortawesome/free-solid-svg-icons/faBackwardStep";
@@ -40,21 +40,21 @@ function LoopIcon({ mode }) {
   );
 }
 
-export function ShuffleButton({ active, onClick }) {
+export const ShuffleButton = memo(function ShuffleButton({ active, onClick }) {
   return (
     <button type="button" className={`player-ghost-button ${active ? "text-[var(--primary)]" : "text-muted"}`} aria-label="Shuffle" aria-pressed={active} onClick={onClick} title="Shuffle">
       <FontAwesomeIcon icon={faShuffle} />
     </button>
   );
-}
+});
 
-export function LoopButton({ mode, onClick }) {
+export const LoopButton = memo(function LoopButton({ mode, onClick }) {
   return (
     <button type="button" className={`player-ghost-button ${mode !== "none" ? "text-[var(--primary)]" : "text-muted"}`} aria-label={getLoopButtonTitle(mode)} aria-pressed={mode !== "none"} onClick={onClick} title={getLoopButtonTitle(mode)}>
       <LoopIcon mode={mode} />
     </button>
   );
-}
+});
 
 export function PlayerModeControls({ loopMode, queueOpen, shuffleEnabled, onOpenQueue, onToggleLoop, onToggleShuffle }) {
   return (
@@ -70,13 +70,13 @@ export function PlayerModeControls({ loopMode, queueOpen, shuffleEnabled, onOpen
   );
 }
 
-export function QueueButton({ active, onClick }) {
+export const QueueButton = memo(function QueueButton({ active, onClick }) {
   return (
     <button type="button" className={`player-ghost-button ${active ? "text-[var(--primary)]" : "text-muted"}`} aria-label="Queue" aria-pressed={active} onClick={onClick} title="Queue">
       <FontAwesomeIcon icon={faList} />
     </button>
   );
-}
+});
 
 function formatSleepTimer(seconds) {
   if (!seconds) return "Sleep timer";
@@ -87,7 +87,7 @@ function formatSleepTimer(seconds) {
     : `0:${String(remainingSeconds).padStart(2, "0")}`;
 }
 
-export function SleepTimerControl({
+export const SleepTimerControl = memo(function SleepTimerControl({
   remainingSeconds = 0,
   sleepTimerMode = null,
   hasPlaylist = false,
@@ -210,7 +210,7 @@ export function SleepTimerControl({
       </div>
     </div>
   );
-}
+});
 
 export function formatBitrate(bps) {
   if (!bps || typeof bps !== "number") return null;
@@ -252,7 +252,7 @@ export function getQualityBitrateLabel(optValue, currentMedia) {
   return null;
 }
 
-export function QualityControl({ currentMedia, quality = "ori", actualQuality, onChangeQuality, variant = "ghost" }) {
+export const QualityControl = memo(function QualityControl({ currentMedia, quality = "ori", actualQuality, onChangeQuality, variant = "ghost" }) {
   const [open, setOpen] = useState(false);
   const containerRef = useRef(null);
 
@@ -348,14 +348,14 @@ export function QualityControl({ currentMedia, quality = "ori", actualQuality, o
       </div>
     </div>
   );
-}
+});
 
 function getVolumeIcon(volume, muted) {
   if (muted || volume <= 0) return faVolumeXmark;
   return volume < 0.5 ? faVolumeLow : faVolumeHigh;
 }
 
-export function VolumeControl({ isImage, muted, volume = 1, onChangeVolume, onToggleMute }) {
+export const VolumeControl = memo(function VolumeControl({ isImage, muted, volume = 1, onChangeVolume, onToggleMute }) {
   const [open, setOpen] = useState(false);
   const containerRef = useRef(null);
 
@@ -433,9 +433,9 @@ export function VolumeControl({ isImage, muted, volume = 1, onChangeVolume, onTo
       </div>
     </div>
   );
-}
+});
 
-export function TransportControls({ disabled = false, hasNext, hasPrev, isImage, paused, onAdvance, onToggle }) {
+export const TransportControls = memo(function TransportControls({ disabled = false, hasNext, hasPrev, isImage, paused, onAdvance, onToggle }) {
   return (
     <>
       <button type="button" className="player-transport-button" aria-label="Previous" disabled={disabled || !hasPrev} onClick={() => onAdvance("prev")} title="Previous">
@@ -457,4 +457,4 @@ export function TransportControls({ disabled = false, hasNext, hasPrev, isImage,
       </button>
     </>
   );
-}
+});

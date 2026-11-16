@@ -1,9 +1,8 @@
 import { LyricsValidationError, normalizeWhisperLyrics, upsertUploadedLyrics } from "../lyrics.js";
 import {
   LrclibProviderError,
-  getLrclibConfig,
-  isLrclibRowFresh,
   normalizeLyricsIdentity,
+  parseLrcToSegments,
   resolveLrclibLyrics,
 } from "../lrclib.js";
 import { ACCESSIBLE_CATEGORY_IDS_SQL } from "../category-access.js";
@@ -16,6 +15,8 @@ const ACCESSIBLE_MEDIA_SQL = `
     m.artists,
     m.duration,
     m.mime_type,
+    c.name AS category_name,
+    parent_c.name AS parent_category_name,
     ml.language,
     ml.segments,
     ml.source AS lyrics_source,
@@ -24,13 +25,15 @@ const ACCESSIBLE_MEDIA_SQL = `
     ml.updated_at
   FROM media_assets m
   JOIN accessible_categories ac ON ac.id = m.category_id
+  JOIN categories c ON c.id = m.category_id
+  LEFT JOIN categories parent_c ON parent_c.id = c.parent_id
   LEFT JOIN media_lyrics ml ON ml.media_id = m.id
   WHERE m.id = $2
 `;
 
 function serializeLyrics(row) {
   return {
-    mediaId: Number(row.media_id),
+    mediaId: Number(row.media_id ?? row.id),
     language: row.language,
     segments: row.segments,
     updatedAt: row.updated_at,
@@ -44,11 +47,13 @@ function isCurrentProviderRow(row, title, artists) {
 }
 
 async function persistLrclibLyrics(pg, row, lyrics, title, artists) {
+  const mediaId = Number(row.media_id ?? row.id);
   if (!pg?.query) {
     return {
-      mediaId: Number(row.media_id),
+      mediaId,
       language: lyrics.language,
       segments: lyrics.segments,
+      source: "lrclib",
       updatedAt: row.updated_at ?? new Date().toISOString(),
     };
   }
@@ -64,14 +69,14 @@ async function persistLrclibLyrics(pg, row, lyrics, title, artists) {
          lookup_artists = EXCLUDED.lookup_artists,
          updated_at = NOW()
      WHERE media_lyrics.source = 'lrclib'
-     RETURNING media_id, language, segments, updated_at`,
-    [row.media_id, lyrics.language, JSON.stringify(lyrics.segments), title, artists]
+     RETURNING media_id, language, segments, source, updated_at`,
+    [mediaId, lyrics.language, JSON.stringify(lyrics.segments), title, artists]
   );
   if (rows.length > 0) return serializeLyrics(rows[0]);
 
   const { rows: currentRows } = await pg.query(
-    "SELECT media_id, language, segments, updated_at FROM media_lyrics WHERE media_id = $1",
-    [row.media_id]
+    "SELECT media_id, language, segments, source, updated_at FROM media_lyrics WHERE media_id = $1",
+    [mediaId]
   );
   return currentRows.length > 0 ? serializeLyrics(currentRows[0]) : null;
 }
@@ -80,13 +85,13 @@ export async function resolveMediaLyrics(row, options = {}) {
   const title = typeof row.title === "string" ? row.title.trim() : "";
   const artists = typeof row.artists === "string" ? row.artists.trim() : "";
 
-  const isProviderSource = row.lyrics_source === "lrclib";
-  if (row.segments && !isProviderSource) return serializeLyrics(row);
-
-  const isCurrent = isCurrentProviderRow(row, title, artists);
-  const refreshMs = options.refreshMs ?? options.config?.refreshMs ?? getLrclibConfig().refreshMs;
-  if (row.lyrics_source === "lrclib" && row.segments && isCurrent && isLrclibRowFresh(row, refreshMs)) {
-    return serializeLyrics(row);
+  // If lyrics already exist and match current track, return them permanently.
+  // 7-day validation cycle is eliminated to preserve translations and user edits.
+  if (row.segments) {
+    const isProviderSource = row.lyrics_source === "lrclib";
+    if (!isProviderSource || isCurrentProviderRow(row, title, artists)) {
+      return serializeLyrics(row);
+    }
   }
 
   if (!row.mime_type?.startsWith("audio/") || !title || !artists) {
@@ -96,6 +101,7 @@ export async function resolveMediaLyrics(row, options = {}) {
     return null;
   }
 
+  const isCurrent = isCurrentProviderRow(row, title, artists);
   const hasExistingSegments = Boolean(row.segments && isCurrent);
 
   let lyrics;
@@ -108,7 +114,7 @@ export async function resolveMediaLyrics(row, options = {}) {
     });
   } catch (error) {
     if (hasExistingSegments && error instanceof LrclibProviderError) {
-      options.log?.warn?.({ err: error, mediaId: row.media_id }, "LRCLIB periodic refresh failed; retaining existing lyrics");
+      options.log?.warn?.({ err: error, mediaId: row.media_id }, "LRCLIB lookup failed; retaining existing lyrics");
       return serializeLyrics(row);
     }
     throw error;
@@ -130,6 +136,74 @@ export async function resolveMediaLyrics(row, options = {}) {
   }
 
   return persistLrclibLyrics(options.pg, row, lyrics, title, artists);
+}
+
+export async function ensureAudioLrclibLyrics(row, options = {}) {
+  const mediaId = Number(row.media_id ?? row.id);
+  const title = typeof row.title === "string" ? row.title.trim() : "";
+  let artists = typeof row.artists === "string" ? row.artists.trim() : "";
+
+  // Infer artists from category if not explicitly set on track
+  if (!artists && typeof row.parent_category_name === "string" && row.parent_category_name.trim()) {
+    artists = row.parent_category_name.trim();
+  } else if (!artists && typeof row.category_name === "string" && row.category_name.trim()) {
+    artists = row.category_name.trim();
+  }
+
+  // If track already has lyrics segments (uploaded, translated, or prior lrclib fetch), respect and keep them
+  if (Array.isArray(row.segments) && row.segments.length > 0) {
+    return serializeLyrics({ ...row, media_id: mediaId });
+  }
+
+  // Always query lrclib.net first for audio tracks
+  if (title) {
+    let queryArtist = artists;
+    let querySong = title;
+    if (!queryArtist && title.includes(" - ")) {
+      const parts = title.split(" - ");
+      queryArtist = parts[0].trim();
+      querySong = parts.slice(1).join(" - ").trim();
+    }
+
+    try {
+      const lrclibLyrics = await resolveLrclibLyrics({
+        ...options,
+        artist: queryArtist,
+        song: querySong,
+        duration: row.duration,
+      });
+
+      if (lrclibLyrics && Array.isArray(lrclibLyrics.segments) && lrclibLyrics.segments.length > 0) {
+        const persisted = await persistLrclibLyrics(
+          options.pg,
+          { ...row, media_id: mediaId },
+          lrclibLyrics,
+          querySong,
+          queryArtist
+        );
+        return persisted;
+      }
+    } catch (err) {
+      options.log?.warn?.({ err, mediaId }, "Failed to fetch lyrics from LRCLIB before translating");
+    }
+  }
+
+  // Fallback: If LRCLIB had no match or was unreachable, but we already have segments (e.g. from prior translation)
+  if (Array.isArray(row.segments) && row.segments.length > 0) {
+    const cleanSegments = row.segments.map((seg) => ({
+      start: seg.start,
+      end: seg.end,
+      text: seg.text,
+    }));
+    return {
+      mediaId,
+      language: row.language,
+      segments: cleanSegments,
+      updatedAt: row.updated_at,
+    };
+  }
+
+  return null;
 }
 
 async function sendMissingMedia(fastify, reply, mediaId) {
@@ -168,9 +242,21 @@ export default async function lyricsRoutes(fastify) {
       return reply.code(403).send({ error: "Insufficient tier" });
     }
 
+    const { rows } = await fastify.pg.query(ACCESSIBLE_MEDIA_SQL, [request.accessTier, request.params.id]);
+    if (rows.length === 0) return sendMissingMedia(fastify, reply, request.params.id);
+
+    let payload = request.body;
+    if (typeof payload?.lrcText === "string") {
+      const parsed = parseLrcToSegments(payload.lrcText, rows[0].duration);
+      payload = {
+        language: payload.language || rows[0].language || null,
+        segments: parsed,
+      };
+    }
+
     let lyrics;
     try {
-      lyrics = normalizeWhisperLyrics(request.body);
+      lyrics = normalizeWhisperLyrics(payload);
     } catch (error) {
       if (error instanceof LyricsValidationError) {
         return reply.code(400).send({ error: error.message });
@@ -178,11 +264,82 @@ export default async function lyricsRoutes(fastify) {
       throw error;
     }
 
+    const row = await upsertUploadedLyrics(fastify.pg, request.params.id, lyrics, request.body?.source);
+    return serializeLyrics(row);
+  });
+
+  fastify.post("/media/:id/lyrics/fetch", async (request, reply) => {
+    if (request.accessTier < 100) {
+      return reply.code(403).send({ error: "Insufficient tier" });
+    }
+
     const { rows } = await fastify.pg.query(ACCESSIBLE_MEDIA_SQL, [request.accessTier, request.params.id]);
     if (rows.length === 0) return sendMissingMedia(fastify, reply, request.params.id);
 
-    const row = await upsertUploadedLyrics(fastify.pg, request.params.id, lyrics);
-    return serializeLyrics(row);
+    const row = rows[0];
+    const title = typeof row.title === "string" ? row.title.trim() : "";
+    let artists = typeof row.artists === "string" ? row.artists.trim() : "";
+    if (!artists && typeof row.parent_category_name === "string" && row.parent_category_name.trim()) {
+      artists = row.parent_category_name.trim();
+    } else if (!artists && typeof row.category_name === "string" && row.category_name.trim()) {
+      artists = row.category_name.trim();
+    }
+
+    if (!row.mime_type?.startsWith("audio/") || !title) {
+      return reply.code(400).send({ error: "Media is not an audio track with a valid title" });
+    }
+
+    let queryArtist = artists;
+    let querySong = title;
+    if (!queryArtist && title.includes(" - ")) {
+      const parts = title.split(" - ");
+      queryArtist = parts[0].trim();
+      querySong = parts.slice(1).join(" - ").trim();
+    }
+
+    let lyrics;
+    try {
+      lyrics = await resolveLrclibLyrics({
+        artist: queryArtist,
+        song: querySong,
+        duration: row.duration,
+        redis: fastify.redis,
+        log: request.log,
+      });
+    } catch (error) {
+      if (error instanceof LrclibProviderError) {
+        return reply.code(502).send({ error: `LRCLIB error: ${error.message}` });
+      }
+      throw error;
+    }
+
+    if (!lyrics || !Array.isArray(lyrics.segments) || lyrics.segments.length === 0) {
+      return reply.code(404).send({ error: "Lirik tidak ditemukan di LRCLIB untuk lagu ini" });
+    }
+
+    // Preserve translations where text matches
+    let segmentsToSave = lyrics.segments;
+    if (Array.isArray(row.segments) && row.segments.length > 0) {
+      const existingTransMap = new Map();
+      row.segments.forEach((s) => {
+        if (s.text && s.translation) {
+          existingTransMap.set(s.text.toLowerCase().trim(), s.translation);
+        }
+      });
+      segmentsToSave = lyrics.segments.map((s) => {
+        const trans = existingTransMap.get(s.text.toLowerCase().trim());
+        return trans ? { ...s, translation: trans } : s;
+      });
+    }
+
+    const persisted = await persistLrclibLyrics(
+      fastify.pg,
+      row,
+      { ...lyrics, segments: segmentsToSave },
+      querySong,
+      queryArtist
+    );
+    return persisted;
   });
 
   fastify.delete("/media/:id/lyrics", async (request, reply) => {
@@ -212,13 +369,13 @@ export default async function lyricsRoutes(fastify) {
     const { rows } = await fastify.pg.query(ACCESSIBLE_MEDIA_SQL, [request.accessTier, request.params.id]);
     if (rows.length === 0) return sendMissingMedia(fastify, reply, request.params.id);
 
-    const existingLyrics = await resolveMediaLyrics(rows[0], {
+    const existingLyrics = await ensureAudioLrclibLyrics(rows[0], {
       pg: fastify.pg,
       redis: fastify.redis,
       log: request.log,
     });
     if (!existingLyrics || !Array.isArray(existingLyrics.segments) || existingLyrics.segments.length === 0) {
-      return reply.code(404).send({ error: "No lyrics available to translate" });
+      return reply.code(404).send({ error: "No lyrics available on LRCLIB to translate" });
     }
 
     const targetLang = (request.body?.targetLang || "id").trim().toLowerCase();

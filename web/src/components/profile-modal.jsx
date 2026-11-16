@@ -7,6 +7,7 @@ import { faGear } from "@fortawesome/free-solid-svg-icons/faGear";
 import { faXmark } from "@fortawesome/free-solid-svg-icons/faXmark";
 import { faCheck } from "@fortawesome/free-solid-svg-icons/faCheck";
 import { faRotateRight } from "@fortawesome/free-solid-svg-icons/faRotateRight";
+import { faStar } from "@fortawesome/free-solid-svg-icons/faStar";
 import { api, profilePictureUrl } from "../api";
 import { APP_VERSION_LABEL } from "../version";
 
@@ -196,9 +197,10 @@ export function ProfileModal({ isOpen, onClose, access, onOpenSettings }) {
           </button>
         </div>
 
-        <div className="profile-modal-body">
-          <div className="profile-modal-user-card">
-            <span className="profile-modal-user-avatar">
+        <form onSubmit={handleSubmit} className="profile-modal-form-wrapper">
+          <div className="profile-modal-body">
+            <div className={`profile-modal-user-card ${tier >= 100 ? "profile-modal-user-card--admin" : ""}`}>
+            <span className={`profile-modal-user-avatar ${tier >= 100 ? "profile-modal-user-avatar--admin" : ""}`}>
               <img
                 src={profilePictureUrl(avatar, "l")}
                 alt={currentUsername}
@@ -209,11 +211,29 @@ export function ProfileModal({ isOpen, onClose, access, onOpenSettings }) {
                 }}
               />
               <FontAwesomeIcon icon={faCircleUser} style={{ display: "none" }} />
+              {tier >= 100 && (
+                <span className="profile-modal-avatar-admin-badge" title="Administrator" aria-hidden="true">
+                  <FontAwesomeIcon icon={faStar} />
+                </span>
+              )}
             </span>
             <div className="profile-modal-user-details">
-              <strong>{currentUsername || "User"}</strong>
-              <span className="profile-modal-role-pill">
-                {tier >= 100 ? "Administrator" : "Standard User"}
+              <div className="profile-modal-name-row">
+                <strong className="profile-modal-username">{currentUsername || "User"}</strong>
+                {tier >= 100 && (
+                  <span className="profile-modal-username-sparkle" title="Administrator" aria-hidden="true">
+                    ✦
+                  </span>
+                )}
+              </div>
+              <span className={`profile-modal-role-pill ${tier >= 100 ? "profile-modal-role-pill--admin" : "profile-modal-role-pill--user"}`}>
+                {tier >= 100 ? (
+                  <>
+                    <FontAwesomeIcon icon={faStar} className="profile-modal-role-icon" /> Administrator
+                  </>
+                ) : (
+                  "Standard User"
+                )}
               </span>
             </div>
           </div>
@@ -252,7 +272,7 @@ export function ProfileModal({ isOpen, onClose, access, onOpenSettings }) {
             </button>
           </div>
 
-          <form onSubmit={handleSubmit} className="profile-modal-form">
+          <div className="profile-modal-form">
             {activeTab === "profile" && (
               <div className="profile-modal-tab-content">
                 <div className="profile-modal-field">
@@ -429,25 +449,27 @@ export function ProfileModal({ isOpen, onClose, access, onOpenSettings }) {
                 <FontAwesomeIcon icon={faCheck} /> {success}
               </div>
             )}
+          </div>
+        </div>
 
-            <div className="profile-modal-actions">
-              <button
-                type="submit"
-                disabled={submitting}
-                className="profile-modal-btn profile-modal-btn-primary"
-              >
-                {submitting ? "Updating…" : "Update user"}
-              </button>
-              <button
-                type="button"
-                disabled={submitting}
-                onClick={onClose}
-                className="profile-modal-btn profile-modal-btn-secondary"
-              >
-                Batal
-              </button>
-            </div>
-          </form>
+        <div className="profile-modal-footer">
+          <div className="profile-modal-actions">
+            <button
+              type="submit"
+              disabled={submitting}
+              className="profile-modal-btn profile-modal-btn-primary"
+            >
+              {submitting ? "Updating…" : "Update user"}
+            </button>
+            <button
+              type="button"
+              disabled={submitting}
+              onClick={onClose}
+              className="profile-modal-btn profile-modal-btn-secondary"
+            >
+              Batal
+            </button>
+          </div>
 
           <div className="profile-modal-divider" />
 
@@ -479,9 +501,10 @@ export function ProfileModal({ isOpen, onClose, access, onOpenSettings }) {
             </button>
           </div>
         </div>
-      </div>
+      </form>
     </div>
-  );
+  </div>
+);
 }
 
 export default ProfileModal;

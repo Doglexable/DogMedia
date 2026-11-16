@@ -48,7 +48,7 @@ const styles = {
     fontSize: 13,
     fontFamily: "inherit",
   },
-  body: { padding: 18, overflowY: "auto" },
+  body: { padding: 18, overflowY: "auto", flex: "1 1 auto", minHeight: 0 },
   error: {
     padding: "10px 14px",
     borderRadius: 10,
@@ -62,8 +62,6 @@ const styles = {
     display: "flex",
     flexDirection: "column",
     gap: 10,
-    maxHeight: "56vh",
-    overflowY: "auto",
   },
   row: {
     display: "grid",
@@ -125,7 +123,10 @@ const styles = {
     alignItems: "center",
     justifyContent: "space-between",
     gap: 12,
-    marginTop: 18,
+    padding: "14px 20px",
+    borderTop: "1px solid var(--card-border)",
+    background: "color-mix(in srgb, var(--modal-bg) 95%, var(--card-bg))",
+    flexShrink: 0,
     flexWrap: "wrap",
   },
   hint: {
@@ -287,10 +288,13 @@ export default function EpisodeOrderModal({
           </button>
         </div>
 
-        <div className="admin-modal-body" style={styles.body}>
-          {error && <div style={styles.error}>{error}</div>}
+        <form
+          onSubmit={handleSubmit}
+          style={{ display: "flex", flexDirection: "column", flex: "1 1 auto", minHeight: 0, overflow: "hidden" }}
+        >
+          <div className="admin-modal-body" style={styles.body}>
+            {error && <div style={styles.error}>{error}</div>}
 
-          <form onSubmit={handleSubmit}>
             <div style={styles.list}>
               {items.map((item, index) => (
                 <div key={item.id} style={styles.row}>
@@ -342,30 +346,30 @@ export default function EpisodeOrderModal({
                 </div>
               ))}
             </div>
+          </div>
 
-            <div style={styles.footer}>
-              <p style={styles.hint}>Lower order numbers play first. Titles update directly.</p>
-              <div style={styles.footerButtons}>
-                <button
-                  type="button"
-                  style={styles.button("secondary", saving)}
-                  disabled={saving}
-                  onClick={onClose}
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={saving}
-                  style={styles.button("primary", saving)}
-                >
-                  {saving && <span style={styles.spinner} />}
-                  {saving ? "Saving..." : "Save Order"}
-                </button>
-              </div>
+          <div className="admin-modal-footer" style={styles.footer}>
+            <p style={styles.hint}>Lower order numbers play first. Titles update directly.</p>
+            <div style={styles.footerButtons}>
+              <button
+                type="button"
+                style={styles.button("secondary", saving)}
+                disabled={saving}
+                onClick={onClose}
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={saving}
+                style={styles.button("primary", saving)}
+              >
+                {saving && <span style={styles.spinner} />}
+                {saving ? "Saving..." : "Save Order"}
+              </button>
             </div>
-          </form>
-        </div>
+          </div>
+        </form>
       </div>
     </div>
   );

@@ -40,7 +40,11 @@ export function normalizeWhisperLyrics(payload) {
       throw new LyricsValidationError(`Lyrics segment ${index + 1} has invalid timing`);
     }
 
-    segments.push({ start, end, text });
+    const seg = { start, end, text };
+    if (typeof segment.translation === "string" && segment.translation.trim()) {
+      seg.translation = segment.translation.trim();
+    }
+    segments.push(seg);
   }
 
   if (segments.length === 0) {
@@ -51,14 +55,16 @@ export function normalizeWhisperLyrics(payload) {
   return { language: language || null, segments };
 }
 
-export async function upsertUploadedLyrics(pg, mediaId, lyrics) {
+export async function upsertUploadedLyrics(pg, mediaId, lyrics, sourceOverride = null) {
+  const hasTranslations = Array.isArray(lyrics.segments) && lyrics.segments.some((s) => s.translation);
+  const source = sourceOverride || (hasTranslations ? "translated" : "uploaded");
   const { rows } = await pg.query(
     `INSERT INTO media_lyrics (media_id, language, segments, source, lookup_title, lookup_artists)
-     VALUES ($1, $2, $3::jsonb, 'uploaded', NULL, NULL)
+     VALUES ($1, $2, $3::jsonb, '${source}', NULL, NULL)
      ON CONFLICT (media_id) DO UPDATE
      SET language = EXCLUDED.language,
          segments = EXCLUDED.segments,
-         source = 'uploaded',
+         source = EXCLUDED.source,
          lookup_title = NULL,
          lookup_artists = NULL,
          updated_at = NOW()

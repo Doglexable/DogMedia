@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
+import { createContext, memo, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faBars } from "@fortawesome/free-solid-svg-icons/faBars";
@@ -20,6 +20,7 @@ import { faList } from "@fortawesome/free-solid-svg-icons/faList";
 import { faPlay } from "@fortawesome/free-solid-svg-icons/faPlay";
 import { faXmark } from "@fortawesome/free-solid-svg-icons/faXmark";
 import { faCircleUser } from "@fortawesome/free-solid-svg-icons/faCircleUser";
+import { faStar } from "@fortawesome/free-solid-svg-icons/faStar";
 import { ProfileModal } from "./profile-modal";
 import { SettingsModal } from "./settings-modal";
 import { ThemeToggle } from "./theme-toggle";
@@ -30,6 +31,7 @@ import { DesktopDownload } from "./desktop-download";
 import { APP_VERSION_LABEL } from "../version";
 import { animateCollectionAdd, captureCollectionOrigin } from "./collection-flight";
 import { NewLogoMark } from "./new-logo-mark";
+import { SETTINGS_KEYS, useAppSetting } from "../utils/settings";
 
 const LibraryContext = createContext({ categories: [], categoriesLoading: true });
 const ANDROID_APK_URL = import.meta.env.VITE_ANDROID_APK_URL || apiUrl("/api/mobile-release/download");
@@ -38,7 +40,8 @@ export function useLibrary() {
   return useContext(LibraryContext);
 }
 
-function SidebarLink({ active, children, icon, leading, onClick, onContextMenu, style, to }) {
+const SidebarLink = memo(function SidebarLink({ active, children, icon, leading, onClick, onContextMenu, style, to, title }) {
+  const resolvedTitle = title || (typeof children === "string" ? children : undefined);
   return (
     <Link
       to={to}
@@ -46,12 +49,13 @@ function SidebarLink({ active, children, icon, leading, onClick, onContextMenu, 
       onContextMenu={onContextMenu || ((event) => event.preventDefault())}
       className={`global-sidebar-link${active ? " global-sidebar-link--active" : ""}`}
       style={style}
+      title={resolvedTitle}
     >
       {leading || (icon ? <FontAwesomeIcon icon={icon} className="global-sidebar-link-icon" /> : null)}
       <span className="truncate min-w-0 flex-1">{children}</span>
     </Link>
   );
-}
+});
 
 function CategoryContextMenu({ category, favoriteStatus, favoriteStatusLoading, menu, onAddToQueue, onClose, onFavorite, onPlay }) {
   useEffect(() => {
@@ -109,7 +113,7 @@ function CategoryContextMenu({ category, favoriteStatus, favoriteStatusLoading, 
   );
 }
 
-export function CategoryIcon({ category }) {
+export const CategoryIcon = memo(function CategoryIcon({ category }) {
   const [failed, setFailed] = useState(false);
   const coverPath = category?.cover_path;
   const coverUrl = coverPath ? categoryThumbnailUrl(category) : "";
@@ -136,9 +140,9 @@ export function CategoryIcon({ category }) {
       )}
     </span>
   );
-}
+});
 
-export function CategorySidebarItem({ active, category, close, hasMedia, onOpenMenu }) {
+export const CategorySidebarItem = memo(function CategorySidebarItem({ active, category, close, hasMedia, onOpenMenu }) {
   const paddingLeft = 12 + Math.min(Number(category.depth) || 0, 4) * 14;
   const canQueue = hasMedia ?? Number(category.media_count) > 0;
   return (
@@ -155,6 +159,7 @@ export function CategorySidebarItem({ active, category, close, hasMedia, onOpenM
         active={active}
         onClick={close}
         style={{ paddingLeft }}
+        title={category.name}
       >
         {category.name}
       </SidebarLink>
@@ -171,7 +176,7 @@ export function CategorySidebarItem({ active, category, close, hasMedia, onOpenM
       )}
     </div>
   );
-}
+});
 
 /** Bottom nav tab used only on mobile (≤640px) */
 export function BottomNavTab({ active, avatarUrl, children, icon, onClick, to }) {
@@ -254,6 +259,7 @@ function GlobalSidebar({ access, categories, categoriesLoading }) {
   const location = useLocation();
   const tier = access?.tier ?? 0;
   const [open, setOpen] = useState(false);
+  const [compactSidebar] = useAppSetting(SETTINGS_KEYS.COMPACT_SIDEBAR);
   const [categoriesOpen, setCategoriesOpen] = useState(false);
   const [masterOpen, setMasterOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
@@ -460,7 +466,7 @@ function GlobalSidebar({ access, categories, categoriesLoading }) {
       )}
 
       {/* ── Main sidebar (desktop always visible, tablet slide-out) ── */}
-      <aside className={`global-sidebar${open ? " global-sidebar--open" : ""}`} aria-label="Library navigation">
+      <aside className={`global-sidebar${open ? " global-sidebar--open" : ""}${compactSidebar ? " global-sidebar--compact" : ""}`} aria-label="Library navigation">
         <div className="global-sidebar-header">
           <Link to="/" className="global-sidebar-brand" onClick={close}>
             <span className="min-w-0">
@@ -544,8 +550,23 @@ function GlobalSidebar({ access, categories, categoriesLoading }) {
               <FontAwesomeIcon icon={faCircleUser} style={{ display: "none" }} />
             </span>
             <span className="global-sidebar-profile-info">
-              <strong className="global-sidebar-profile-name">{access?.username || "Account"}</strong>
-              <small className="global-sidebar-profile-tier">{access?.description || (tier >= 100 ? "Administrator" : "Standard User")}</small>
+              <strong className="global-sidebar-profile-name">
+                {access?.username || "Account"}
+                {tier >= 100 && (
+                  <span className="global-sidebar-sparkle" title="Administrator" aria-hidden="true">
+                    ✦
+                  </span>
+                )}
+              </strong>
+              <small className={`global-sidebar-profile-tier ${tier >= 100 ? "global-sidebar-profile-tier--admin" : ""}`}>
+                {access?.description || (tier >= 100 ? (
+                  <span className="global-sidebar-admin-tier-label">
+                    <FontAwesomeIcon icon={faStar} className="global-sidebar-star-icon" /> Administrator
+                  </span>
+                ) : (
+                  "Standard User"
+                ))}
+              </small>
             </span>
           </button>
           <div className="global-sidebar-footer-controls">
@@ -674,7 +695,10 @@ function GlobalSidebar({ access, categories, categoriesLoading }) {
         isOpen={profileOpen}
         onClose={() => setProfileOpen(false)}
         access={access}
-        onOpenSettings={() => setSettingsOpen(true)}
+        onOpenSettings={() => {
+          setProfileOpen(false);
+          setSettingsOpen(true);
+        }}
       />
       <SettingsModal
         isOpen={settingsOpen}

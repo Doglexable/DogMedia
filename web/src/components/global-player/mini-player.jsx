@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { memo, useRef, useState } from "react";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faArrowRotateRight } from "@fortawesome/free-solid-svg-icons/faArrowRotateRight";
 import { faExpand } from "@fortawesome/free-solid-svg-icons/faExpand";
@@ -11,7 +11,7 @@ import { PlayerBar } from "./player-bar";
 import { formatDuration, getMediaFolderName } from "./player-utils";
 import { mediaViewTransitionName } from "../../utils/view-transitions";
 
-function VideoMiniPlayer({
+const VideoMiniPlayer = memo(function VideoMiniPlayer({
   currentMedia,
   duration = 0,
   position = 0,
@@ -191,9 +191,9 @@ function VideoMiniPlayer({
       </div>
     </aside>
   );
-}
+});
 
-export function MiniPlayer(props) {
+export const MiniPlayer = memo(function MiniPlayer(props) {
   const { currentMedia } = props;
   if (!currentMedia) return null;
 
@@ -209,4 +209,4 @@ export function MiniPlayer(props) {
   }
 
   return null;
-}
+});

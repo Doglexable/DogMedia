@@ -1,6 +1,7 @@
+import { memo } from "react";
 import { MediaArtists } from "./media-artists";
 
-export function TrackInfo({ album, artists, artist, title, media }) {
+export const TrackInfo = memo(function TrackInfo({ album, artists, artist, title, media }) {
   const mediaObject = media || (title || artists || artist || album ? {
     title,
     artists: artists || artist,
@@ -19,4 +20,4 @@ export function TrackInfo({ album, artists, artist, title, media }) {
       </div>
     </div>
   );
-}
+});

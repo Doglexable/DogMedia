@@ -3,7 +3,8 @@ import { mkdir, readFile, rm, stat, unlink, writeFile } from "fs/promises";
 import { join } from "path";
 import { pipeline } from "stream/promises";
 import { randomUUID } from "crypto";
-import { resolveMediaLyrics } from "./lyrics.js";
+import { ensureAudioLrclibLyrics } from "./lyrics.js";
+import { resolveLrclibLyrics } from "../lrclib.js";
 import {
   blurPathFromCover,
   generateBlurCover,
@@ -223,8 +224,11 @@ export default async function (fastify, options = {}) {
     const targetLang = (request.body?.targetLang || "id").trim().toLowerCase();
 
     const { rows: mediaList } = await fastify.pg.query(
-      `SELECT m.id, m.title, m.artists, m.duration, m.mime_type, ml.language, ml.segments, ml.source AS lyrics_source
+      `SELECT m.id, m.id AS media_id, m.title, m.artists, m.duration, m.mime_type, ml.language, ml.segments, ml.source AS lyrics_source,
+              c.name AS category_name, parent_c.name AS parent_category_name
        FROM media_assets m
+       JOIN categories c ON c.id = m.category_id
+       LEFT JOIN categories parent_c ON parent_c.id = c.parent_id
        LEFT JOIN media_lyrics ml ON ml.media_id = m.id
        WHERE m.category_id = $1
        ORDER BY m.track_order ASC, m.id ASC`,
@@ -240,14 +244,11 @@ export default async function (fastify, options = {}) {
     for (const item of mediaList) {
       try {
         if (item.mime_type?.startsWith("audio/")) {
-          let lyrics = item;
-          if (!lyrics.segments) {
-            lyrics = await resolveMediaLyrics(item, {
-              pg: fastify.pg,
-              redis: fastify.redis,
-              log: request.log,
-            });
-          }
+          const lyrics = await ensureAudioLrclibLyrics(item, {
+            pg: fastify.pg,
+            redis: fastify.redis,
+            log: request.log,
+          });
 
           if (lyrics && Array.isArray(lyrics.segments) && lyrics.segments.length > 0) {
             let itemSourceLang = (lyrics.language || "").trim().toLowerCase();
@@ -353,6 +354,128 @@ export default async function (fastify, options = {}) {
       count: translatedCount,
       total: mediaList.length,
       targetLang,
+    });
+  });
+
+  fastify.post("/:id/lyrics/fetch", async (request, reply) => {
+    if (request.accessTier < 100) {
+      return reply.code(403).send({ error: "Insufficient tier" });
+    }
+
+    const categoryId = request.params.id;
+    const force = Boolean(request.body?.force);
+
+    const { rows: accessibleCats } = await fastify.pg.query(
+      "SELECT id FROM categories WHERE id = $1",
+      [categoryId]
+    );
+    if (accessibleCats.length === 0) {
+      return reply.code(404).send({ error: "Category not found" });
+    }
+
+    const { rows: mediaList } = await fastify.pg.query(
+      `SELECT m.id, m.id AS media_id, m.title, m.artists, m.duration, m.mime_type,
+              ml.language, ml.segments, ml.source AS lyrics_source,
+              c.name AS category_name, parent_c.name AS parent_category_name
+       FROM media_assets m
+       JOIN categories c ON c.id = m.category_id
+       LEFT JOIN categories parent_c ON parent_c.id = c.parent_id
+       LEFT JOIN media_lyrics ml ON ml.media_id = m.id
+       WHERE m.category_id = $1 AND m.mime_type LIKE 'audio/%'
+       ORDER BY m.track_order ASC, m.id ASC`,
+      [categoryId]
+    );
+
+    if (mediaList.length === 0) {
+      return reply.code(200).send({ success: true, count: 0, total: 0, skipped: 0 });
+    }
+
+    let fetchedCount = 0;
+    let skippedCount = 0;
+
+    for (const item of mediaList) {
+      const hasExistingLyrics = Array.isArray(item.segments) && item.segments.length > 0;
+      if (hasExistingLyrics && !force) {
+        skippedCount += 1;
+        continue;
+      }
+
+      const title = typeof item.title === "string" ? item.title.trim() : "";
+      let artists = typeof item.artists === "string" ? item.artists.trim() : "";
+      if (!artists && typeof item.parent_category_name === "string" && item.parent_category_name.trim()) {
+        artists = item.parent_category_name.trim();
+      } else if (!artists && typeof item.category_name === "string" && item.category_name.trim()) {
+        artists = item.category_name.trim();
+      }
+
+      let queryArtist = artists;
+      let querySong = title;
+      if (!queryArtist && title.includes(" - ")) {
+        const parts = title.split(" - ");
+        queryArtist = parts[0].trim();
+        querySong = parts.slice(1).join(" - ").trim();
+      }
+
+      if (!querySong) {
+        skippedCount += 1;
+        continue;
+      }
+
+      try {
+        const lyrics = await resolveLrclibLyrics({
+          artist: queryArtist,
+          song: querySong,
+          duration: item.duration,
+          redis: fastify.redis,
+          log: request.log,
+        });
+
+        if (lyrics && Array.isArray(lyrics.segments) && lyrics.segments.length > 0) {
+          let segmentsToSave = lyrics.segments;
+          if (hasExistingLyrics && Array.isArray(item.segments)) {
+            const existingTransMap = new Map();
+            item.segments.forEach((s) => {
+              if (s.text && s.translation) {
+                existingTransMap.set(s.text.toLowerCase().trim(), s.translation);
+              }
+            });
+            segmentsToSave = lyrics.segments.map((s) => {
+              const trans = existingTransMap.get(s.text.toLowerCase().trim());
+              return trans ? { ...s, translation: trans } : s;
+            });
+          }
+
+          const hasTranslations = segmentsToSave.some((s) => s.translation);
+          const source = hasTranslations ? "translated" : "lrclib";
+
+          await fastify.pg.query(
+            `INSERT INTO media_lyrics (
+               media_id, language, segments, source, lookup_title, lookup_artists, updated_at
+             ) VALUES ($1, $2, $3::jsonb, $4, $5, $6, NOW())
+             ON CONFLICT (media_id) DO UPDATE
+             SET language = EXCLUDED.language,
+                 segments = EXCLUDED.segments,
+                 source = EXCLUDED.source,
+                 lookup_title = EXCLUDED.lookup_title,
+                 lookup_artists = EXCLUDED.lookup_artists,
+                 updated_at = NOW()`,
+            [item.id, lyrics.language, JSON.stringify(segmentsToSave), source, querySong, queryArtist]
+          );
+          fetchedCount += 1;
+        } else {
+          skippedCount += 1;
+        }
+      } catch (err) {
+        request.log.warn({ err, mediaId: item.id }, "Batch LRCLIB fetch failed for track");
+        skippedCount += 1;
+      }
+    }
+
+    return reply.code(200).send({
+      success: true,
+      count: fetchedCount,
+      total: mediaList.length,
+      skipped: skippedCount,
     });
   });
 

@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { memo, useEffect } from "react";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faBookmark } from "@fortawesome/free-solid-svg-icons/faBookmark";
 import { AlbumArt } from "./album-art";
@@ -9,7 +9,7 @@ import { TrackInfo } from "./track-info";
 import { getMediaFolderName } from "./player-utils";
 import { mediaViewTransitionName } from "../../utils/view-transitions";
 
-export function PlayerBar({
+export const PlayerBar = memo(function PlayerBar({
   currentMedia, duration, hasNext, hasPrev, isImage, liked, loopMode, onAdvance,
   muted, onChangeVolume, onOpenFull, onOpenQueue, onSeek, onToggle, onToggleLike,
   onToggleLoop, onToggleMute, onToggleShuffle, paused, position, queueOpen,
@@ -127,4 +127,4 @@ export function PlayerBar({
       />
     </section>
   );
-}
+});

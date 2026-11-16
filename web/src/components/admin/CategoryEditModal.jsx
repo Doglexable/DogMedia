@@ -49,7 +49,17 @@ const modalStyles = {
     fontSize: 13,
     fontFamily: "inherit",
   },
-  body: { padding: 18, overflowY: "auto" },
+  body: { padding: 18, overflowY: "auto", flex: "1 1 auto", minHeight: 0 },
+  footer: {
+    padding: "14px 20px",
+    borderTop: "1px solid var(--card-border)",
+    background: "color-mix(in srgb, var(--modal-bg) 95%, var(--card-bg))",
+    display: "flex",
+    gap: 10,
+    justifyContent: "flex-end",
+    alignItems: "center",
+    flexShrink: 0,
+  },
   fieldGroup: { marginBottom: 14 },
   label: {
     display: "block",
@@ -161,6 +171,35 @@ export default function CategoryEditModal({ isOpen, category = null, categories 
   const [translateLang, setTranslateLang] = useState("id");
   const [translating, setTranslating] = useState(false);
   const [translateNotice, setTranslateNotice] = useState(null);
+
+  const [fetchingLyrics, setFetchingLyrics] = useState(false);
+  const [lyricsForce, setLyricsForce] = useState(false);
+  const [lyricsNotice, setLyricsNotice] = useState(null);
+
+  const handleCategoryLyricsFetch = async () => {
+    if (!category?.id || fetchingLyrics) return;
+    setFetchingLyrics(true);
+    setLyricsNotice(null);
+    try {
+      const res = await api(`/api/categories/${category.id}/lyrics/fetch`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ force: lyricsForce }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data.error || "Gagal mengambil lirik dari LRCLIB");
+      }
+      setLyricsNotice({
+        type: "success",
+        text: `Berhasil mengambil lirik untuk ${data.count || 0} dari ${data.total || 0} lagu${data.skipped ? ` (${data.skipped} sudah ada/dilewati)` : ""}!`,
+      });
+    } catch (err) {
+      setLyricsNotice({ type: "error", text: err.message || "Gagal mengambil lirik" });
+    } finally {
+      setFetchingLyrics(false);
+    }
+  };
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(null);
 
@@ -300,10 +339,13 @@ export default function CategoryEditModal({ isOpen, category = null, categories 
           </button>
         </div>
 
-        <div className="admin-modal-body" style={modalStyles.body}>
-          {error && <div style={modalStyles.error}>{error}</div>}
+        <form
+          onSubmit={handleSubmit}
+          style={{ display: "flex", flexDirection: "column", flex: "1 1 auto", minHeight: 0, overflow: "hidden" }}
+        >
+          <div className="admin-modal-body" style={modalStyles.body}>
+            {error && <div style={modalStyles.error}>{error}</div>}
 
-          <form onSubmit={handleSubmit}>
             <div style={modalStyles.fieldGroup}>
               <label style={modalStyles.label}>Name</label>
               <input
@@ -394,10 +436,56 @@ export default function CategoryEditModal({ isOpen, category = null, categories 
             </div>
 
             {isEditing && (
-              <div style={modalStyles.fieldGroup}>
-                <label style={modalStyles.label}>
-                  Terjemahkan Lirik & Subtitle di Folder Ini
-                </label>
+              <>
+                <div style={modalStyles.fieldGroup}>
+                  <label style={modalStyles.label}>
+                    Ambil Lirik LRCLIB di Folder Ini
+                  </label>
+                  <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap", marginTop: 4 }}>
+                    <button
+                      type="button"
+                      onClick={handleCategoryLyricsFetch}
+                      disabled={fetchingLyrics || saving}
+                      style={{
+                        ...modalStyles.button("secondary", fetchingLyrics || saving),
+                        padding: "10px 16px",
+                        fontWeight: 700,
+                        cursor: fetchingLyrics || saving ? "not-allowed" : "pointer",
+                      }}
+                    >
+                      {fetchingLyrics ? "Mengambil Lirik..." : "Ambil Lirik Semua Lagu"}
+                    </button>
+                    <label style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 13, color: "var(--muted)", cursor: "pointer" }}>
+                      <input
+                        type="checkbox"
+                        checked={lyricsForce}
+                        onChange={(e) => setLyricsForce(e.target.checked)}
+                        disabled={fetchingLyrics || saving}
+                      />
+                      <span>Timpa lirik yang sudah ada</span>
+                    </label>
+                  </div>
+                  {lyricsNotice && (
+                    <p
+                      style={{
+                        ...modalStyles.helpText,
+                        color: lyricsNotice.type === "error" ? "var(--danger)" : "var(--signal)",
+                        fontWeight: 700,
+                        marginTop: 8,
+                      }}
+                    >
+                      {lyricsNotice.text}
+                    </p>
+                  )}
+                  <p style={modalStyles.helpText}>
+                    Mengambil dan menyimpan otomatis lirik berwaktu dari LRCLIB.net untuk seluruh lagu di folder &quot;{category?.name}&quot;.
+                  </p>
+                </div>
+
+                <div style={modalStyles.fieldGroup}>
+                  <label style={modalStyles.label}>
+                    Terjemahkan Lirik &amp; Subtitle di Folder Ini
+                  </label>
                 <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap", marginTop: 4 }}>
                   <select
                     value={translateLang}
@@ -439,31 +527,33 @@ export default function CategoryEditModal({ isOpen, category = null, categories 
                   </p>
                 )}
                 <p style={modalStyles.helpText}>
-                  Menerjemahkan otomatis semua lirik lagu atau subtitle di folder "{category?.name}" ke bahasa terpilih (default: Bahasa Indonesia).
+                  Menerjemahkan otomatis semua lirik lagu atau subtitle di folder &quot;{category?.name}&quot; ke bahasa terpilih (default: Bahasa Indonesia).
                 </p>
               </div>
-            )}
+            </>
+          )}
 
-            <div style={modalStyles.actions}>
-              <button
-                type="button"
-                style={modalStyles.button("secondary", saving)}
-                disabled={saving}
-                onClick={onClose}
-              >
-                Cancel
-              </button>
-              <button
-                type="submit"
-                disabled={saving}
-                style={modalStyles.button("primary", saving)}
-              >
-                {saving && <span style={modalStyles.spinner} />}
-                {saving ? "Saving..." : isEditing ? "Save Changes" : "Create Category"}
-              </button>
-            </div>
-          </form>
-        </div>
+          </div>
+
+          <div className="admin-modal-footer" style={modalStyles.footer}>
+            <button
+              type="button"
+              style={modalStyles.button("secondary", saving)}
+              disabled={saving}
+              onClick={onClose}
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={saving}
+              style={modalStyles.button("primary", saving)}
+            >
+              {saving && <span style={modalStyles.spinner} />}
+              {saving ? "Saving..." : isEditing ? "Save Changes" : "Create Category"}
+            </button>
+          </div>
+        </form>
       </div>
     </div>
   );

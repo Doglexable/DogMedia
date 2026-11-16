@@ -335,6 +335,7 @@ function AccountScreen() {
         <View style={{ flex: 1 }}>
           <Text style={{ color: colors.text, fontSize: 18, fontWeight: "700" }}>
             {currentUsername || "User"}
+            {tier >= 100 ? " ✦" : ""}
           </Text>
           <View
             style={{
@@ -343,21 +344,20 @@ function AccountScreen() {
               paddingHorizontal: 8,
               paddingVertical: 2,
               borderRadius: 9999,
-              backgroundColor: "rgba(225, 29, 72, 0.15)",
+              backgroundColor: tier >= 100 ? "rgba(245, 158, 11, 0.16)" : "rgba(255, 255, 255, 0.05)",
               borderWidth: 1,
-              borderColor: "rgba(225, 29, 72, 0.3)",
+              borderColor: tier >= 100 ? "rgba(245, 158, 11, 0.4)" : colors.cardBorder,
             }}
           >
             <Text
               style={{
-                color: colors.primary,
+                color: tier >= 100 ? "#fbbf24" : colors.muted,
                 fontSize: 10,
                 fontWeight: "800",
-                textTransform: "uppercase",
                 letterSpacing: 0.5,
               }}
             >
-              {tier >= 100 ? "Administrator" : "Standard User"}
+              {tier >= 100 ? "★ Administrator" : "Standard User"}
             </Text>
           </View>
         </View>

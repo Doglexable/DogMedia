@@ -19,7 +19,8 @@
   animation: now-playing-eq-bounce 1.2s ease-in-out infinite alternate;
 }
 
-.now-playing-eq-bar--paused {
+.now-playing-eq-bar--paused,
+html[data-animated-bars="false"] .now-playing-eq-bar {
   animation: none !important;
   height: 4px !important;
   background: var(--muted) !important;

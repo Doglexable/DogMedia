@@ -130,6 +130,11 @@ export function SettingsModal({ isOpen, onClose, access, initialTab = "options" 
     const nextVal = !toggles[key];
     setToggles((prev) => ({ ...prev, [key]: nextVal }));
     setAppSetting(key, nextVal);
+    if (key === SETTINGS_KEYS.HIGH_QUALITY) {
+      try {
+        window.localStorage.setItem("pfs:media-quality", nextVal ? "high" : "med");
+      } catch {}
+    }
   };
 
   const handleSetEqGain = useCallback((idx, val) => {
@@ -402,12 +407,14 @@ export function SettingsModal({ isOpen, onClose, access, initialTab = "options" 
               )}
             </div>
           )}
+        </div>
 
-          <div className="profile-modal-actions" style={{ marginTop: 16 }}>
+        <div className="profile-modal-footer">
+          <div className="profile-modal-actions">
             <button
               type="button"
               onClick={onClose}
-              className="profile-modal-btn profile-modal-btn-primary"
+              className="profile-modal-btn profile-modal-btn-secondary"
             >
               Tutup
             </button>

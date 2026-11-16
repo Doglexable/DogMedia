@@ -1,8 +1,9 @@
+import { memo } from "react";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faMusic } from "@fortawesome/free-solid-svg-icons/faMusic";
 import { AmbientArtwork } from "./ambient-artwork";
 
-export function AlbumArt({ alt, onClick, priority = true, src, transitionName }) {
+export const AlbumArt = memo(function AlbumArt({ alt, onClick, priority = true, src, transitionName }) {
   const content = (
     <AmbientArtwork
       src={src}
@@ -22,4 +23,4 @@ export function AlbumArt({ alt, onClick, priority = true, src, transitionName })
       {content}
     </button>
   );
-}
+});

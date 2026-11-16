@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { api, mediaThumbnailUrl } from "../../api";
 import { summarizeEncodingStatus } from "../../pages/admin-import-utils";
 import { replaceMediaFilesInChunks } from "./MediaUploadWorkspace";
+import LyricsEditorModal from "./LyricsEditorModal";
 
 const styles = {
   overlay: {
@@ -51,7 +52,18 @@ const styles = {
     fontSize: 13,
     fontFamily: "inherit",
   },
-  body: { padding: 18, overflowY: "auto" },
+  body: { padding: 18, overflowY: "auto", flex: "1 1 auto", minHeight: 0 },
+  footer: {
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "flex-end",
+    gap: 10,
+    padding: "14px 20px",
+    borderTop: "1px solid var(--card-border)",
+    background: "color-mix(in srgb, var(--modal-bg) 95%, var(--card-bg))",
+    flexShrink: 0,
+    flexWrap: "wrap",
+  },
   grid: { display: "grid", gap: 16, alignItems: "start" },
   panel: {
     border: "1px solid var(--card-border)",
@@ -223,6 +235,7 @@ export default function MediaMetadataEditorModal({
   const [artwork, setArtwork] = useState(null);
   const [artworkPreview, setArtworkPreview] = useState("");
   const [lyrics, setLyrics] = useState(null);
+  const [lyricsModalOpen, setLyricsModalOpen] = useState(false);
   const [targetLang, setTargetLang] = useState("id");
   const [translating, setTranslating] = useState(false);
   const [translateNotice, setTranslateNotice] = useState(null);
@@ -435,10 +448,13 @@ export default function MediaMetadataEditorModal({
           </button>
         </div>
 
-        <div className="admin-modal-body" style={styles.body}>
-          {error && <div style={styles.error}>{error}</div>}
+        <form
+          onSubmit={handleSubmit}
+          style={{ display: "flex", flexDirection: "column", flex: "1 1 auto", minHeight: 0, overflow: "hidden" }}
+        >
+          <div className="admin-modal-body" style={styles.body}>
+            {error && <div style={styles.error}>{error}</div>}
 
-          <form onSubmit={handleSubmit}>
             <div className="admin-modal-grid" style={styles.grid}>
               <section style={styles.panel}>
                 <div style={styles.panelHeader}>
@@ -628,6 +644,30 @@ export default function MediaMetadataEditorModal({
                     <p style={styles.helpText}>Use Whisper JSON. Existing lyrics stay unchanged unless you choose a new file.</p>
                   </div>
 
+                  {mediaData?.mime_type?.startsWith("audio/") && (
+                    <div style={styles.fieldGroup}>
+                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10 }}>
+                        <div>
+                          <label style={styles.label}>Editor Lirik (LRCLIB &amp; Sinkronisasi)</label>
+                          <p style={{ ...styles.helpText, margin: 0 }}>Lihat, edit baris lirik per detik, atau ambil dari LRCLIB.</p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setLyricsModalOpen(true)}
+                          disabled={saving}
+                          style={{
+                            ...styles.button("secondary", saving),
+                            padding: "8px 14px",
+                            fontWeight: 700,
+                            cursor: saving ? "not-allowed" : "pointer",
+                          }}
+                        >
+                          Buka Editor Lirik
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
                   <div style={styles.fieldGroup}>
                     <label style={styles.label}>
                       Terjemahkan {mediaData?.mime_type?.startsWith("video/") ? "Subtitle" : "Lirik"}
@@ -679,28 +719,36 @@ export default function MediaMetadataEditorModal({
                 </div>
               </section>
             </div>
+          </div>
 
-            <div style={styles.actions}>
-              <button
-                type="button"
-                style={styles.button("secondary", saving)}
-                disabled={saving}
-                onClick={onClose}
-              >
-                Cancel
-              </button>
-              <button
-                type="submit"
-                disabled={saving || !isDirty}
-                style={styles.button("primary", saving || !isDirty)}
-              >
-                {saving && <span style={styles.spinner} />}
-                {saving ? `Saving${progress === null ? "..." : ` ${progress}%`}` : "Save Changes"}
-              </button>
-            </div>
-          </form>
-        </div>
+          <div className="admin-modal-footer" style={styles.footer}>
+            <button
+              type="button"
+              style={styles.button("secondary", saving)}
+              disabled={saving}
+              onClick={onClose}
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={saving || !isDirty}
+              style={styles.button("primary", saving || !isDirty)}
+            >
+              {saving && <span style={styles.spinner} />}
+              {saving ? `Saving${progress === null ? "..." : ` ${progress}%`}` : "Save Changes"}
+            </button>
+          </div>
+        </form>
       </div>
+      <LyricsEditorModal
+        isOpen={lyricsModalOpen}
+        media={mediaData}
+        onClose={() => setLyricsModalOpen(false)}
+        onSaved={() => {
+          setTranslateNotice({ type: "success", text: "Lirik berhasil diperbarui!" });
+        }}
+      />
     </div>
   );
 }

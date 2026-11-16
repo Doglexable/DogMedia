@@ -1,7 +1,7 @@
-import { useRef, useState } from "react";
+import { memo, useRef, useState } from "react";
 import { preload } from "react-dom";
 
-export function AmbientArtwork({
+export const AmbientArtwork = memo(function AmbientArtwork({
   alt,
   className = "",
   fallback = null,
@@ -73,4 +73,4 @@ export function AmbientArtwork({
       </span>
     </span>
   );
-}
+});
