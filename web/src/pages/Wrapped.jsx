@@ -210,7 +210,7 @@ export default function Wrapped() {
         </div>
         <div className="wrapped-viewbar-meta">
           <NewLogoMark className="wrapped-viewbar-logo" showName={false} decorative />
-          <span>{serverPeriodLabel} · {wrappedCopy.recapLabel}</span>
+          <span>{serverPeriodLabel}</span>
         </div>
       </div>
 

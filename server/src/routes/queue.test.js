@@ -685,3 +685,101 @@ describe("exclusive lease queue guard", () => {
     await app.close();
   });
 });
+
+describe("queue clear (DELETE /api/queue)", () => {
+  it("keeps currently playing item and items before it, clearing only items after it", async () => {
+    const storedQueue = ["10", "20", "30", "40"];
+    const storedIndex = "1";
+    let pushedItems = null;
+    let newIndex = null;
+    let revisionBumped = false;
+
+    const app = Fastify();
+    app.decorate("redis", {
+      async get(key) {
+        if (key.startsWith("queue:index:")) return storedIndex;
+        if (key.startsWith("queue:revision:")) return "1";
+        return null;
+      },
+      async lrange() { return storedQueue; },
+      async incr() {
+        revisionBumped = true;
+        return 2;
+      },
+      async expire() { return 1; },
+      multi() {
+        const chain = {
+          del: () => chain,
+          rpush: (_key, ...items) => {
+            pushedItems = items;
+            return chain;
+          },
+          expire: () => chain,
+          set: (_key, val) => {
+            newIndex = val;
+            return chain;
+          },
+          exec: async () => [],
+        };
+        return chain;
+      },
+    });
+    app.decorate("pg", { query: async () => ({ rows: [] }) });
+    app.addHook("onRequest", async (request) => {
+      request.accessTier = 0;
+      request.clientIp = "192.168.1.50";
+    });
+    await app.register(queueRoutes, { prefix: "/api/queue" });
+
+    const response = await app.inject({
+      method: "DELETE",
+      url: "/api/queue?compact=1",
+    });
+
+    expect(response.statusCode).toBe(200);
+    const body = response.json();
+    expect(body.total).toBe(2);
+    expect(body.currentIndex).toBe(1);
+    expect(body.currentMediaId).toBe(20);
+    expect(body.activeRemoved).toBe(false);
+    expect(pushedItems).toEqual([10, 20]);
+    expect(newIndex).toBe(1);
+    expect(revisionBumped).toBe(true);
+
+    await app.close();
+  });
+
+  it("handles empty queue cleanly", async () => {
+    const deletedKeys = [];
+    const app = Fastify();
+    app.decorate("redis", {
+      async get() { return null; },
+      async lrange() { return []; },
+      async del(...keys) { deletedKeys.push(...keys); return 1; },
+      async incr() { return 1; },
+      async expire() { return 1; },
+    });
+    app.decorate("pg", { query: async () => ({ rows: [] }) });
+    app.addHook("onRequest", async (request) => {
+      request.accessTier = 0;
+      request.clientIp = "192.168.1.50";
+    });
+    await app.register(queueRoutes, { prefix: "/api/queue" });
+
+    const response = await app.inject({
+      method: "DELETE",
+      url: "/api/queue?compact=1",
+    });
+
+    expect(response.statusCode).toBe(200);
+    const body = response.json();
+    expect(body.total).toBe(0);
+    expect(body.currentIndex).toBe(0);
+    expect(body.currentMediaId).toBe(null);
+    expect(body.activeRemoved).toBe(false);
+    expect(deletedKeys).toContain("queue:192.168.1.50");
+    expect(deletedKeys).toContain("queue:index:192.168.1.50");
+
+    await app.close();
+  });
+});

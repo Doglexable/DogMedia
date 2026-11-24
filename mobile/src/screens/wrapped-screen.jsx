@@ -759,7 +759,7 @@ export function WrappedScreen({ navigation, onAccessChanged }) {
     : period.label;
   const empty = data ? isWrappedEmpty(data) : false;
   const showSwitch = Boolean(data && !empty);
-  const headerPeriodLabel = `${serverPeriodLabel} · ${wrappedCopy.recapLabel}`;
+  const headerPeriodLabel = serverPeriodLabel;
 
   return (
     <View style={styles.screen}>

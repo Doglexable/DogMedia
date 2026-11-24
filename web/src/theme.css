@@ -1281,6 +1281,7 @@ body.player-expanded .global-app-content {
   display: flex;
   align-items: center;
   gap: 8px;
+  white-space: nowrap;
 }
 .wrapped-viewbar-logo {
   --dm-logo-size: 20px;
@@ -1909,6 +1910,9 @@ body.player-expanded .global-app-content {
   text-transform: uppercase;
   white-space: nowrap;
 }
+.wrapped-story-navigation--depth > p {
+  text-align: left;
+}
 .wrapped-download-tools {
   display: grid;
   justify-items: center;
@@ -1920,54 +1924,56 @@ body.player-expanded .global-app-content {
   margin: 0;
 }
 .wrapped-download-actions {
-  display: grid;
-  grid-auto-flow: column;
-  grid-auto-columns: minmax(68px, max-content);
+  display: flex;
+  align-items: center;
   justify-content: center;
-  gap: 5px;
+  gap: 8px;
   min-width: 0;
 }
 .wrapped-download-actions button {
   display: inline-flex;
   width: auto;
-  min-width: 68px;
-  height: 34px;
-  min-height: 34px;
+  min-width: 64px;
+  height: 32px;
+  min-height: 32px;
   align-items: center;
   justify-content: center;
   gap: 6px;
-  padding: 0 10px;
+  padding: 0 14px;
   border: 1px solid var(--card-border);
-  border-radius: 8px;
+  border-radius: 999px;
   background: var(--card-bg);
   color: var(--text);
-  font-size: 0.7rem;
-  font-weight: 900;
+  font-size: 0.72rem;
+  font-weight: 800;
   line-height: 1;
+  transition: background 160ms ease, border-color 160ms ease, transform 160ms ease;
   cursor: pointer;
 }
 .wrapped-download-actions button svg {
-  font-size: 0.78rem;
+  font-size: 0.76rem;
 }
-.wrapped-download-actions button:first-child {
-  border-color: var(--text);
-  background: var(--text);
-  color: var(--bg);
+.wrapped-download-actions button:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--text) 32%, transparent);
+  background: color-mix(in srgb, var(--text) 14%, transparent);
+}
+.wrapped-download-actions button:active:not(:disabled) {
+  transform: scale(0.96);
 }
 .wrapped-download-actions button:disabled {
-  opacity: 0.5;
+  opacity: 0.4;
   cursor: wait;
 }
 .wrapped-page--fullscreen .wrapped-download-actions button {
-  border-color: color-mix(in srgb, var(--text) 18%, transparent);
+  border-color: color-mix(in srgb, var(--text) 20%, transparent);
   background: color-mix(in srgb, var(--text) 10%, transparent);
   color: var(--text);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.14);
   backdrop-filter: blur(16px) saturate(130%);
 }
-.wrapped-page--fullscreen .wrapped-download-actions button:first-child {
-  border-color: var(--text);
-  background: var(--text);
-  color: var(--bg);
+.wrapped-page--fullscreen .wrapped-download-actions button:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--text) 36%, transparent);
+  background: color-mix(in srgb, var(--text) 20%, transparent);
 }
 .wrapped-download-tools > p {
   margin: 0;
@@ -2130,6 +2136,34 @@ body.player-expanded .global-app-content {
   }
   .wrapped-slide--final h2 {
     font-size: 2.9rem;
+  }
+  .wrapped-story-navigation--depth {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    max-width: 380px;
+    margin: 0 auto;
+  }
+  .wrapped-story-navigation--depth > p {
+    text-align: center;
+    letter-spacing: 0.05em;
+  }
+  .wrapped-download-tools {
+    width: 100%;
+  }
+  .wrapped-download-actions {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+  }
+  .wrapped-download-actions button {
+    height: 34px;
+    min-height: 34px;
+    padding: 0 16px;
+    font-size: 0.74rem;
   }
 }
 @media (max-width: 640px) and (max-height: 680px) {

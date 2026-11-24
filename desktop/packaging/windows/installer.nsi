@@ -23,7 +23,7 @@ Section "Dogmedia" MainSection
   File /r "${STAGE}/*"
   WriteUninstaller "$INSTDIR\Uninstall.exe"
   CreateDirectory "$SMPROGRAMS\Dogmedia"
-  CreateShortCut "$SMPROGRAMS\Dogmedia\Dogmedia.lnk" "$INSTDIR\Dogmedia.cmd"
+  CreateShortCut "$SMPROGRAMS\Dogmedia\Dogmedia.lnk" "$INSTDIR\Dogmedia.exe"
   CreateShortCut "$SMPROGRAMS\Dogmedia\Uninstall Dogmedia.lnk" "$INSTDIR\Uninstall.exe"
   WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\Dogmedia" "DisplayName" "Dogmedia"
   WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\Dogmedia" "DisplayVersion" "${VERSION}"

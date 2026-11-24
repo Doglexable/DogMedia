@@ -1149,20 +1149,41 @@ export function PlayerProvider({ accessTier = 0, children }) {
       });
   }, [applyCompactQueue, applyLocalQueue, offline.isConnected, refreshQueue, stopPlayback]);
 
-  const clearQueue = useCallback(() => (
-    queueModeRef.current === "offline" || !offline.isConnected
-      ? (applyLocalQueue([], null), stopPlayback().then(() => ({ items: [], activeRemoved: true })))
-      : apiJson("/api/queue?compact=1", { method: "DELETE" })
+  const clearQueue = useCallback(() => {
+    if (queueModeRef.current === "offline" || !offline.isConnected) {
+      const current = currentMediaRef.current;
+      if (!current) {
+        applyLocalQueue([], null);
+        return stopPlayback().then(() => ({ items: [], activeRemoved: true }));
+      }
+      const idx = queueItemsRef.current.findIndex((item) => Number(item.id) === Number(current.id));
+      const nextItems = idx > -1 ? queueItemsRef.current.slice(0, idx + 1) : [current];
+      applyLocalQueue(nextItems, current.id);
+      return Promise.resolve({ items: nextItems, activeRemoved: false, total: nextItems.length, currentIndex: nextItems.length - 1 });
+    }
+
+    return apiJson("/api/queue?compact=1", { method: "DELETE" })
       .then(async (data) => {
         applyCompactQueue(data);
-        queueIdsRef.current = [];
-        queueItemsRef.current = [];
-        setQueueIds([]);
-        setQueueItems([]);
-        if (data.activeRemoved) await stopPlayback();
+        if (data.activeRemoved) {
+          queueIdsRef.current = [];
+          queueItemsRef.current = [];
+          setQueueIds([]);
+          setQueueItems([]);
+          await stopPlayback();
+        } else {
+          const currentId = currentMediaRef.current?.id;
+          const idx = queueItemsRef.current.findIndex((item) => Number(item.id) === Number(currentId));
+          const nextItems = idx > -1 ? queueItemsRef.current.slice(0, idx + 1) : (currentMediaRef.current ? [currentMediaRef.current] : []);
+          queueIdsRef.current = nextItems.map((item) => Number(item.id));
+          queueItemsRef.current = nextItems;
+          setQueueIds(queueIdsRef.current);
+          setQueueItems(nextItems);
+          await refreshQueue();
+        }
         return data;
-      })
-  ), [applyCompactQueue, applyLocalQueue, offline.isConnected, stopPlayback]);
+      });
+  }, [applyCompactQueue, applyLocalQueue, offline.isConnected, refreshQueue, stopPlayback]);
 
   const reorderQueue = useCallback((mediaIds) => (
     queueModeRef.current === "offline" || !offline.isConnected

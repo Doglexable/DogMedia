@@ -1316,13 +1316,33 @@ export function GlobalPlayerProvider({ children }) {
         const data = await response.json();
         if (!response.ok) throw new Error(data.error || "Could not clear queue");
         applyCompactQueueResponse(data);
-        setQueueIds([]);
-        setQueueItems([]);
         setHiddenQueueIds(new Set());
-        if (data.activeRemoved) stopPlayback();
+        if (data.activeRemoved) {
+          setQueueIds([]);
+          setQueueItems([]);
+          stopPlayback();
+        } else {
+          setQueueItems((prev) => {
+            const currentId = Number(currentMedia?.id);
+            const idx = prev.findIndex((item) => Number(item.id) === currentId);
+            if (idx > -1) {
+              return prev.slice(0, idx + 1);
+            }
+            return currentMedia ? [currentMedia] : [];
+          });
+          setQueueIds((prev) => {
+            const currentId = Number(currentMedia?.id);
+            const idx = prev.findIndex((id) => Number(id) === currentId);
+            if (idx > -1) {
+              return prev.slice(0, idx + 1);
+            }
+            return currentMedia ? [currentId] : [];
+          });
+          if (queueOpen) refreshQueue();
+        }
         return data;
       });
-  }, [applyCompactQueueResponse, stopPlayback]);
+  }, [applyCompactQueueResponse, currentMedia, queueOpen, refreshQueue, stopPlayback]);
 
   const toggleLike = useCallback((mediaItemOrId, sourceElement) => {
     const mediaId = Number(mediaItemOrId?.id ?? mediaItemOrId);

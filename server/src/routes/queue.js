@@ -577,9 +577,21 @@ export default async function (fastify) {
   fastify.delete("/", async (request) => {
     const { key, idxKey, revisionKey } = queueKeys(request);
     const state = await readQueueState(fastify.redis, key, idxKey);
-    await fastify.redis.del(key, idxKey);
-    if (state.queue.length > 0) await bumpQueueRevision(fastify.redis, revisionKey);
-    return queueResult(fastify, request, [], 0, state.currentMediaId !== null);
+    if (state.queue.length === 0 || state.currentMediaId === null) {
+      await fastify.redis.del(key, idxKey);
+      return queueResult(fastify, request, [], 0, false);
+    }
+
+    const nextQueue = state.queue.slice(0, state.currentIndex + 1);
+    const nextIndex = state.currentIndex;
+    const removedCount = state.queue.length - nextQueue.length;
+
+    await replaceQueue(fastify.redis, key, idxKey, nextQueue, state.currentMediaId);
+    if (removedCount > 0) {
+      await bumpQueueRevision(fastify.redis, revisionKey);
+    }
+
+    return queueResult(fastify, request, nextQueue, nextIndex, false);
   });
 
   fastify.post("/auto/likes", async (request, reply) => {
