@@ -241,6 +241,9 @@
   --player-progress-columns: 42px minmax(90px, 1fr) 42px;
   --app-header-height: 72px;
   --global-sidebar-width: 252px;
+  --btn-height: 40px;
+  --btn-height-md: 36px;
+  --btn-height-sm: 32px;
   --scrollbar-size: 8px;
   --scrollbar-thumb: rgb(0 0 0 / 18%);
   --scrollbar-thumb-hover: var(--primary);
@@ -757,9 +760,11 @@ body.player-expanded .global-app-content {
 .global-sidebar-theme-btn {
   display: flex;
   width: 100%;
+  min-height: var(--btn-height);
+  box-sizing: border-box;
   align-items: center;
   gap: 10px;
-  padding: 9px 12px;
+  padding: 8px 12px;
   border: 1px solid var(--card-border);
   border-radius: 7px;
   background: transparent;
@@ -2659,11 +2664,15 @@ body {
 }
 
 .spotify-queue-clear-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--btn-height-sm);
   border: 1px solid color-mix(in srgb, var(--card-border) 80%, transparent);
   border-radius: 9999px;
   background: transparent;
   color: var(--muted);
-  padding: 4px 12px;
+  padding: 0 12px;
   font-size: 0.75rem;
   font-weight: 700;
   cursor: pointer;
@@ -3492,7 +3501,8 @@ body {
 .player-sleep-preset,
 .player-sleep-clear {
   display: inline-flex;
-  height: 28px;
+  height: var(--btn-height-sm);
+  min-height: var(--btn-height-sm);
   align-items: center;
   justify-content: center;
   border: 0;
@@ -5370,16 +5380,21 @@ body {
     width: min(1344px, calc(100vw - 96px));
     padding: 24px 0;
   }
+  .fullscreen-player-layout--desktop-no-lyrics {
+    width: min(700px, calc(100vw - 96px));
+    max-width: 700px;
+  }
   .fullscreen-player-left {
     grid-template-areas: "artwork meta" "artwork actions" "artwork progress" "artwork controls" "artwork volume";
-    grid-template-columns: minmax(250px, 310px) minmax(190px, 1fr);
+    grid-template-columns: min(56dvh, 340px) minmax(190px, 1fr);
     width: 100%;
     gap: 7px 24px;
     align-items: center;
   }
   .fullscreen-player-artwork-wrap {
     grid-area: artwork;
-    width: min(48dvh, 310px);
+    justify-self: stretch;
+    width: 100%;
   }
   .fullscreen-player-meta {
     grid-area: meta;
@@ -5967,8 +5982,10 @@ body {
 .audio-share-tab {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
+  min-height: var(--btn-height-md);
   gap: 8px;
-  padding: 6px 14px;
+  padding: 0 14px;
   border-radius: 999px;
   border: none;
   background: transparent;
@@ -8054,12 +8071,12 @@ a {
 }
 @media (min-width: 768px) {
   .profile-modal {
-    max-width: 720px;
+    max-width: 680px;
   }
 }
 @media (min-width: 1200px) {
   .profile-modal {
-    max-width: 780px;
+    max-width: 700px;
   }
 }
 .settings-modal {
@@ -8094,6 +8111,15 @@ a {
   font-weight: 800;
   color: var(--modal-text);
   letter-spacing: -0.01em;
+}
+.profile-modal-heading {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 10px;
+}
+.profile-modal-heading .profile-modal-role-pill {
+  align-self: center;
 }
 .profile-modal-close {
   display: inline-flex;
@@ -8287,7 +8313,9 @@ a {
 }
 .profile-modal-btn {
   flex: 1;
-  padding: 10px 16px;
+  min-height: var(--btn-height);
+  box-sizing: border-box;
+  padding: 8px 16px;
   border-radius: 9px;
   font-size: 0.875rem;
   font-weight: 700;
@@ -8344,8 +8372,10 @@ a {
 .profile-modal-clear-cache-btn {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
+  min-height: var(--btn-height-sm);
   gap: 6px;
-  padding: 5px 10px;
+  padding: 0 12px;
   background: color-mix(in srgb, var(--bg) 92%, var(--card-bg));
   border: 1px solid var(--card-border);
   border-radius: 6px;
@@ -8369,11 +8399,13 @@ a {
 }
 .profile-modal-logout-btn {
   width: 100%;
+  min-height: var(--btn-height);
+  box-sizing: border-box;
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 8px;
-  padding: 10px 16px;
+  padding: 8px 16px;
   border-radius: 9px;
   font-size: 0.875rem;
   font-weight: 700;
@@ -8557,6 +8589,28 @@ a {
   padding-top: 8px;
   border-top: 1px dashed color-mix(in srgb, var(--card-border) 70%, transparent);
 }
+.profile-modal-credits summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  color: var(--muted);
+  cursor: pointer;
+  font-size: 0.76rem;
+  font-weight: 650;
+  list-style: none;
+}
+.profile-modal-credits summary::-webkit-details-marker {
+  display: none;
+}
+.profile-modal-credits summary::after {
+  content: "+";
+  color: var(--primary);
+  font-size: 1rem;
+}
+.profile-modal-credits[open] summary::after {
+  content: "−";
+}
 .profile-modal-credits-header {
   display: flex;
   align-items: center;
@@ -8611,7 +8665,7 @@ a {
 }
 
 .profile-modal-tabs {
-  margin: 0 0 16px;
+  margin: 0;
   border-bottom: 1px solid var(--card-border);
 }
 .profile-modal-tabs .settings-tab-btn {
@@ -8648,7 +8702,8 @@ a {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  padding: 4px 14px;
+  min-height: var(--btn-height-sm);
+  padding: 0 14px;
   border-radius: 9999px;
   font-size: 0.76rem;
   font-weight: 700;
@@ -8672,8 +8727,10 @@ a {
 .profile-modal-settings-shortcut-btn {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
+  min-height: var(--btn-height-md);
   gap: 8px;
-  padding: 6px 12px;
+  padding: 0 14px;
   border-radius: 9999px;
   font-size: 0.78rem;
   font-weight: 600;
@@ -8702,7 +8759,8 @@ a {
   align-items: center;
   justify-content: center;
   gap: 8px;
-  height: 38px;
+  height: var(--btn-height);
+  min-height: var(--btn-height);
   padding: 0 12px;
   border-radius: 8px;
   border: 1px solid var(--card-border);

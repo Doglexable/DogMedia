@@ -7,6 +7,7 @@ const COOKIE_NAME = "pfs_session";
 const SESSION_SECONDS = 30 * 24 * 60 * 60;
 const SESSION_RE = /^[a-f0-9]{64}$/;
 const USERNAME_RE = /^[a-zA-Z0-9_.-]{3,40}$/;
+const TURNSTILE_VERIFY_URL = "https://challenges.cloudflare.com/turnstile/v0/siteverify";
 
 function normalizeIp(value) {
   const ip = String(value || "").trim().replace(/^\[([^\]]+)\]$/, "$1");
@@ -90,7 +91,21 @@ function validCredentials(body) {
     && body.password.length >= 12 && body.password.length <= 256;
 }
 
-export default async function authPlugin(fastify, { allowedOrigins = new Set() } = {}) {
+export default async function authPlugin(fastify, {
+  allowedOrigins = new Set(),
+  turnstileSiteKey = process.env.TURNSTILE_SITE_KEY || "",
+  turnstileSecretKey = process.env.TURNSTILE_SECRET_KEY || "",
+  verifyTurnstile = async (token, secret, remoteIp) => {
+    const response = await fetch(TURNSTILE_VERIFY_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ secret, response: token, remoteip: remoteIp }),
+      signal: AbortSignal.timeout(5000),
+    });
+    if (!response.ok) throw new Error(`Turnstile verification returned ${response.status}`);
+    return response.json();
+  },
+} = {}) {
   async function startSession(request, reply, user) {
     const token = randomBytes(32).toString("hex");
     const sessionVersion = Number(user.session_version ?? 0);
@@ -103,7 +118,7 @@ export default async function authPlugin(fastify, { allowedOrigins = new Set() }
     request.networkIp = getClientIp(request);
     request.clientIp = request.networkIp;
     const path = request.url.split("?", 1)[0];
-    if (path === "/api/auth/register" || path === "/api/auth/login") return;
+    if (path === "/api/auth/register" || path === "/api/auth/login" || path === "/api/auth/register-config") return;
 
     const bearer = /^Bearer ([a-f0-9]{64})$/.exec(String(request.headers.authorization || ""));
     const token = bearer?.[1] || cookieToken(request.headers.cookie);
@@ -130,17 +145,39 @@ export default async function authPlugin(fastify, { allowedOrigins = new Set() }
     request.clientIp = accountIp(rows[0].id);
   });
 
+  fastify.get("/auth/register-config", async () => ({
+    enabled: Boolean(turnstileSiteKey && turnstileSecretKey),
+    siteKey: turnstileSiteKey || null,
+  }));
+
   fastify.post("/auth/register", async (request, reply) => {
     if (!isAllowedMediaBrowserRequest(request, allowedOrigins)) return reply.code(403).send({ error: "Origin denied" });
-    if (!validCredentials(request.body)) {
-      return reply.code(400).send({ error: "Username must be 3–40 letters, numbers, dots, underscores or hyphens; password must be 12–256 characters" });
-    }
     const signupKey = `auth:register:${request.networkIp}`;
     if (Number(await fastify.redis.get(signupKey)) >= 20) {
       return reply.code(429).send({ error: "Too many registrations; retry later" });
     }
     const signupAttempts = await fastify.redis.incr(signupKey);
     if (signupAttempts === 1) await fastify.redis.expire(signupKey, 3600);
+    if (!validCredentials(request.body)) {
+      return reply.code(400).send({ error: "Username must be 3–40 letters, numbers, dots, underscores or hyphens; password must be 12–256 characters" });
+    }
+    if (!turnstileSiteKey || !turnstileSecretKey) {
+      return reply.code(503).send({ error: "Registration CAPTCHA is not configured" });
+    }
+    const captchaToken = request.body?.captchaToken;
+    if (typeof captchaToken !== "string" || !captchaToken || captchaToken.length > 2048) {
+      return reply.code(400).send({ error: "Complete the CAPTCHA before registering" });
+    }
+    let captchaResult;
+    try {
+      captchaResult = await verifyTurnstile(captchaToken, turnstileSecretKey, request.networkIp);
+    } catch (error) {
+      request.log.warn({ err: error }, "registration CAPTCHA verification failed");
+      return reply.code(503).send({ error: "CAPTCHA verification is unavailable; retry later" });
+    }
+    if (!captchaResult?.success || captchaResult.action !== "register") {
+      return reply.code(400).send({ error: "CAPTCHA verification failed; try again" });
+    }
     const username = request.body.username.trim();
     const hash = await hashPassword(request.body.password);
     let user;

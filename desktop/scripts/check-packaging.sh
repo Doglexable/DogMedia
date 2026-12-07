@@ -36,6 +36,11 @@ do
   }
 done
 
+grep -Fq 'FROM localhost/dogmedia-desktop-deb-base:rust-1.88-trixie' \
+  "$desktop_dir/packaging/containers/Containerfile.deb"
+grep -Fq 'FROM localhost/dogmedia-desktop-rpm-base:fedora-43' \
+  "$desktop_dir/packaging/containers/Containerfile.rpm"
+
 grep -Eq '^FROM docker.io/library/rust:1\.98\.1-trixie$' \
   "$desktop_dir/packaging/containers/Containerfile.cross"
 

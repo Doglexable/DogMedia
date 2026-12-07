@@ -1798,7 +1798,11 @@ textarea {
 }
 
 .video-player-speed-btn {
-  padding: 4px 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--btn-height-sm, 32px);
+  padding: 0 10px;
   border-radius: 6px;
   border: 1px solid rgba(255, 255, 255, 0.14);
   background: rgba(255, 255, 255, 0.08);
@@ -1833,7 +1837,11 @@ textarea {
 }
 
 .video-player-speed-option {
-  padding: 6px 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--btn-height-sm, 32px);
+  padding: 0 12px;
   border-radius: 6px;
   border: none;
   background: transparent;
@@ -2012,7 +2020,11 @@ textarea {
 }
 
 .eq-preset-btn {
-  padding: 3px 9px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--btn-height-sm, 32px);
+  padding: 0 10px;
   border-radius: 20px;
   font-size: 11px;
   font-weight: 600;
@@ -2118,8 +2130,12 @@ textarea {
 
 /* ── Reset button ── */
 .eq-reset-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   align-self: center;
-  padding: 5px 18px;
+  min-height: var(--btn-height-sm, 32px);
+  padding: 0 18px;
   border-radius: 20px;
   font-size: 11px;
   font-weight: 600;
@@ -2194,33 +2210,8 @@ textarea {
 .spotify-eq-header-actions {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 0;
   flex-shrink: 0;
-}
-
-.spotify-eq-reset-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 6px 14px;
-  border-radius: 8px;
-  font-size: 11px;
-  font-weight: 600;
-  background: rgba(255, 255, 255, 0.07);
-  color: rgba(255, 255, 255, 0.7);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  cursor: pointer;
-  transition: all 0.15s;
-}
-
-.spotify-eq-reset-btn:hover {
-  background: rgba(255, 255, 255, 0.13);
-  color: #fff;
-  border-color: rgba(255, 255, 255, 0.2);
-}
-
-.spotify-eq-reset-icon {
-  font-size: 10px;
 }
 
 /* Scrollable pill strip */
@@ -2244,7 +2235,11 @@ textarea {
 }
 
 .spotify-eq-pill {
-  padding: 4px 11px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--btn-height-sm, 32px);
+  padding: 0 12px;
   border-radius: 20px;
   font-size: 11px;
   font-weight: 600;
@@ -2319,6 +2314,21 @@ textarea {
   min-width: 0;
 }
 
+@media (max-width: 520px) {
+  .spotify-eq-target-bar {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .spotify-eq-target-controls {
+    width: 100%;
+  }
+
+  .spotify-eq-target-slider {
+    max-width: none;
+  }
+}
+
 .spotify-eq-target-info {
   display: flex;
   align-items: center;
@@ -2360,48 +2370,17 @@ textarea {
 .spotify-eq-target-controls {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 12px;
   flex-wrap: nowrap;
-  flex-shrink: 1;
+  flex: 1 1 auto;
   min-width: 0;
-}
-
-.spotify-eq-target-stepper {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  flex-shrink: 1;
-  min-width: 0;
-}
-
-.spotify-eq-target-step-btn {
-  width: 24px;
-  height: 24px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: 6px;
-  background: rgba(255, 255, 255, 0.08);
-  color: #fff;
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  cursor: pointer;
-  font-size: 13px;
-  font-weight: 700;
-  line-height: 1;
-  transition: all 0.15s;
-  flex-shrink: 0;
-}
-
-.spotify-eq-target-step-btn:hover:not(:disabled) {
-  background: rgba(255, 255, 255, 0.16);
-  border-color: rgba(255, 255, 255, 0.25);
 }
 
 .spotify-eq-target-slider {
-  width: 70px;
-  min-width: 44px;
-  max-width: 80px;
-  flex-shrink: 1;
+  width: auto;
+  min-width: 64px;
+  max-width: 180px;
+  flex: 1 1 100px;
   height: 4px;
   appearance: none;
   background: rgba(255, 255, 255, 0.15);
@@ -2435,7 +2414,8 @@ textarea {
   align-items: center;
   justify-content: center;
   gap: 5px;
-  padding: 5px 10px;
+  min-height: var(--btn-height-sm, 32px);
+  padding: 0 12px;
   border-radius: 8px;
   font-size: 11px;
   font-weight: 700;
@@ -2454,16 +2434,18 @@ textarea {
   box-shadow: 0 4px 12px rgba(225, 29, 72, 0.45);
 }
 
-.spotify-eq-target-apply-btn--matched {
+.spotify-eq-target-matched {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--btn-height-sm, 32px);
+  padding: 0 12px;
   background: rgba(255, 255, 255, 0.08);
   color: rgba(255, 255, 255, 0.6);
-  border-color: rgba(255, 255, 255, 0.1);
-  box-shadow: none;
-}
-
-.spotify-eq-target-apply-btn--matched:hover {
-  background: rgba(255, 255, 255, 0.12);
-  color: #fff;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  font-size: 11px;
+  font-weight: 700;
 }
 
 .spotify-eq-target-line {
@@ -2883,7 +2865,11 @@ textarea {
 }
 
 .settings-timer-option {
-  padding: 6px 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--btn-height-sm, 32px);
+  padding: 0 12px;
   border-radius: 20px;
   font-size: 12px;
   font-weight: 600;
@@ -2914,8 +2900,10 @@ textarea {
 .settings-timer-clear {
   display: flex;
   align-items: center;
+  justify-content: center;
   gap: 6px;
-  padding: 6px 12px;
+  min-height: var(--btn-height-sm, 32px);
+  padding: 0 12px;
   border-radius: 20px;
   font-size: 11px;
   font-weight: 600;
@@ -3141,20 +3129,6 @@ textarea {
   border: 1px solid rgba(225, 29, 72, 0.25);
 }
 
-:root:not([data-theme="dark"]) .spotify-eq-reset-btn,
-[data-theme="light"] .spotify-eq-reset-btn {
-  background: var(--surface-soft, rgb(0 0 0 / 5%));
-  color: var(--muted, rgb(0 0 0 / 70%));
-  border: 1px solid var(--card-border, rgb(0 0 0 / 10%));
-}
-
-:root:not([data-theme="dark"]) .spotify-eq-reset-btn:hover,
-[data-theme="light"] .spotify-eq-reset-btn:hover {
-  background: var(--hover-fill, rgb(0 0 0 / 9%));
-  color: var(--text, #0a0a0a);
-  border-color: var(--card-border, rgb(0 0 0 / 18%));
-}
-
 :root:not([data-theme="dark"]) .eq-toggle-track,
 [data-theme="light"] .eq-toggle-track {
   background: rgb(0 0 0 / 15%);
@@ -3234,19 +3208,6 @@ textarea {
   border: 1px solid rgba(225, 29, 72, 0.25);
 }
 
-:root:not([data-theme="dark"]) .spotify-eq-target-step-btn,
-[data-theme="light"] .spotify-eq-target-step-btn {
-  background: var(--surface-soft, rgb(0 0 0 / 6%));
-  color: var(--text, #0a0a0a);
-  border: 1px solid var(--card-border, rgb(0 0 0 / 12%));
-}
-
-:root:not([data-theme="dark"]) .spotify-eq-target-step-btn:hover:not(:disabled),
-[data-theme="light"] .spotify-eq-target-step-btn:hover:not(:disabled) {
-  background: var(--hover-fill, rgb(0 0 0 / 10%));
-  border-color: var(--card-border, rgb(0 0 0 / 20%));
-}
-
 :root:not([data-theme="dark"]) .spotify-eq-target-slider,
 [data-theme="light"] .spotify-eq-target-slider {
   background: rgb(0 0 0 / 12%);
@@ -3264,17 +3225,11 @@ textarea {
   box-shadow: 0 0 6px rgba(225, 29, 72, 0.4);
 }
 
-:root:not([data-theme="dark"]) .spotify-eq-target-apply-btn--matched,
-[data-theme="light"] .spotify-eq-target-apply-btn--matched {
+:root:not([data-theme="dark"]) .spotify-eq-target-matched,
+[data-theme="light"] .spotify-eq-target-matched {
   background: var(--surface-soft, rgb(0 0 0 / 6%));
-  color: var(--muted, rgb(0 0 0 / 60%));
+  color: var(--muted, rgb(0 0 0 / 65%));
   border-color: var(--card-border, rgb(0 0 0 / 10%));
-}
-
-:root:not([data-theme="dark"]) .spotify-eq-target-apply-btn--matched:hover,
-[data-theme="light"] .spotify-eq-target-apply-btn--matched:hover {
-  background: var(--hover-fill, rgb(0 0 0 / 9%));
-  color: var(--text, #0a0a0a);
 }
 
 :root:not([data-theme="dark"]) .spotify-eq-target-line,

@@ -4,6 +4,12 @@ import { createHash } from "node:crypto";
 import authPlugin, { getClientIp } from "./auth.js";
 import { hashPassword } from "../password.js";
 
+const testAuthOptions = {
+  turnstileSiteKey: "test-site-key",
+  turnstileSecretKey: "test-secret-key",
+  verifyTurnstile: async (token) => ({ success: token === "test-captcha-token", action: "register" }),
+};
+
 function createApp() {
   const users = [];
   const sessions = new Map();
@@ -61,7 +67,7 @@ describe("account authentication", () => {
     const { app, users } = createApp();
     users.push({ id: 1, username: "admin", password_hash: await hashPassword("a secure password"), access_tier: 999 });
     await app.register(async (instance) => {
-      await authPlugin(instance);
+      await authPlugin(instance, testAuthOptions);
       instance.get("/check-access", async (request) => ({ username: request.user.username, tier: request.accessTier, identity: request.clientIp, networkIp: request.networkIp }));
     }, { prefix: "/api" });
     expect((await app.inject("/api/check-access")).statusCode).toBe(401);
@@ -69,7 +75,7 @@ describe("account authentication", () => {
     expect(admin.statusCode).toBe(200);
     expect(admin.json().user.tier).toBe(999);
     expect(admin.headers["set-cookie"]).toContain("HttpOnly");
-    const user = await app.inject({ method: "POST", url: "/api/auth/register", headers: { "x-forwarded-for": "203.0.113.8" }, payload: { username: "viewer", password: "another secure password" } });
+    const user = await app.inject({ method: "POST", url: "/api/auth/register", headers: { "x-forwarded-for": "203.0.113.8" }, payload: { username: "viewer", password: "another secure password", captchaToken: "test-captcha-token" } });
     expect(user.statusCode).toBe(201);
     expect(user.json().user.tier).toBe(0);
     expect(users).toHaveLength(2);
@@ -83,10 +89,10 @@ describe("account authentication", () => {
   it("accepts the HttpOnly cookie on same-origin requests and blocks cross-site use", async () => {
     const { app } = createApp();
     await app.register(async (instance) => {
-      await authPlugin(instance);
+      await authPlugin(instance, testAuthOptions);
       instance.get("/private", async () => ({ ok: true }));
     }, { prefix: "/api" });
-    const created = await app.inject({ method: "POST", url: "/api/auth/register", payload: { username: "admin", password: "a secure password" } });
+    const created = await app.inject({ method: "POST", url: "/api/auth/register", payload: { username: "admin", password: "a secure password", captchaToken: "test-captcha-token" } });
     const cookie = created.headers["set-cookie"].split(";", 1)[0];
     expect((await app.inject({ url: "/api/private", headers: { cookie } })).statusCode).toBe(200);
     expect((await app.inject({ url: "/api/private", headers: { cookie, origin: "https://evil.example" } })).statusCode).toBe(403);
@@ -98,10 +104,10 @@ describe("account authentication", () => {
   it("rejects bad credentials and expires a session on logout", async () => {
     const { app } = createApp();
     await app.register(async (instance) => {
-      await authPlugin(instance);
+      await authPlugin(instance, testAuthOptions);
       instance.get("/private", async () => ({ ok: true }));
     }, { prefix: "/api" });
-    await app.inject({ method: "POST", url: "/api/auth/register", payload: { username: "admin", password: "a secure password" } });
+    await app.inject({ method: "POST", url: "/api/auth/register", payload: { username: "admin", password: "a secure password", captchaToken: "test-captcha-token" } });
     expect((await app.inject({ method: "POST", url: "/api/auth/login", payload: { username: "admin", password: "wrong password" } })).statusCode).toBe(401);
     const login = await app.inject({ method: "POST", url: "/api/auth/login", payload: { username: "ADMIN", password: "a secure password" } });
     expect(login.statusCode).toBe(200);
@@ -115,9 +121,9 @@ describe("account authentication", () => {
   it("updates user profile including username and password", async () => {
     const { app } = createApp();
     await app.register(async (instance) => {
-      await authPlugin(instance);
+      await authPlugin(instance, testAuthOptions);
     }, { prefix: "/api" });
-    const reg = await app.inject({ method: "POST", url: "/api/auth/register", payload: { username: "userone", password: "initial password 123" } });
+    const reg = await app.inject({ method: "POST", url: "/api/auth/register", payload: { username: "userone", password: "initial password 123", captchaToken: "test-captcha-token" } });
     const token = reg.json().token;
     const headers = { Authorization: `Bearer ${token}` };
 
@@ -183,14 +189,14 @@ describe("account authentication", () => {
   it("revokes older sessions on password change while keeping initiating token and allowing legacy tokens", async () => {
     const { app } = createApp();
     await app.register(async (instance) => {
-      await authPlugin(instance);
+      await authPlugin(instance, testAuthOptions);
     }, { prefix: "/api" });
 
     // Register user
     const reg = await app.inject({
       method: "POST",
       url: "/api/auth/register",
-      payload: { username: "multisession", password: "initial password 123" },
+      payload: { username: "multisession", password: "initial password 123", captchaToken: "test-captcha-token" },
     });
     const token1 = reg.json().token;
 
@@ -258,7 +264,7 @@ describe("account authentication", () => {
     const { app, users, sessions } = createApp();
     users.push({ id: 1, username: "legacyuser", password_hash: await hashPassword("a secure password"), access_tier: 0, profile_picture: "fine", session_version: 0 });
     await app.register(async (instance) => {
-      await authPlugin(instance);
+      await authPlugin(instance, testAuthOptions);
     }, { prefix: "/api" });
 
     // Legacy value: only userId string "1"

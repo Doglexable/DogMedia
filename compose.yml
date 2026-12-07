@@ -51,6 +51,8 @@ services:
       HOST: 127.0.0.1
       TRUST_PROXY: 127.0.0.1
       NODE_ENV: production
+      TURNSTILE_SITE_KEY: ${TURNSTILE_SITE_KEY:-}
+      TURNSTILE_SECRET_KEY: ${TURNSTILE_SECRET_KEY:-}
       MEDIA_CLEANUP_INTERVAL_MS: ${MEDIA_CLEANUP_INTERVAL_MS:-3600000}
       MEDIA_CLEANUP_GRACE_MS: ${MEDIA_CLEANUP_GRACE_MS:-900000}
     volumes:
@@ -110,3 +112,17 @@ services:
       dockerfile: homepage/Containerfile
     network_mode: host
     restart: unless-stopped
+
+  desktop-deb-base:
+    profiles: [desktop-packaging]
+    image: localhost/dogmedia-desktop-deb-base:rust-1.88-trixie
+    build:
+      context: .
+      dockerfile: desktop/packaging/containers/Containerfile.deb-base
+
+  desktop-rpm-base:
+    profiles: [desktop-packaging]
+    image: localhost/dogmedia-desktop-rpm-base:fedora-43
+    build:
+      context: .
+      dockerfile: desktop/packaging/containers/Containerfile.rpm-base

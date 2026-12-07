@@ -175,10 +175,6 @@ export function SettingsModal({ isOpen, onClose, access, initialTab = "options" 
     setEqDirty(true);
   }, []);
 
-  const handleToggleEqEnabled = useCallback(() => {
-    handleSetEqEnabled(!eqEnabled);
-  }, [eqEnabled, handleSetEqEnabled]);
-
   const handleSetEqTargetDb = useCallback((db) => {
     const clamped = Math.min(GAIN_MAX, Math.max(GAIN_MIN, Math.round(Number(db) * 2) / 2));
     setEqTargetDb(clamped);
@@ -342,27 +338,6 @@ export function SettingsModal({ isOpen, onClose, access, initialTab = "options" 
 
           {activeTab === "eq" && (
             <div className="profile-modal-tab-content profile-modal-eq-tab">
-              <div
-                className="profile-modal-section-title"
-                style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}
-              >
-                <div>
-                  <strong>Audio Equalizer (EQ)</strong>
-                  <small className="profile-modal-collapsible-subtitle" style={{ display: "block" }}>
-                    {eqEnabled
-                      ? `Active • ${EQ_PRESETS[detectPreset(eqGains)]?.label || "Custom"}`
-                      : "Disabled"}
-                  </small>
-                </div>
-                <button
-                  type="button"
-                  className={`profile-modal-eq-toggle-btn${eqEnabled ? " profile-modal-eq-toggle-btn--active" : ""}`}
-                  onClick={handleToggleEqEnabled}
-                >
-                  {eqEnabled ? "Enabled" : "Disabled"}
-                </button>
-              </div>
-
               <div className="profile-modal-eq-content">
                 <SpotifyEqualizer
                   gains={eqGains}
@@ -401,7 +376,7 @@ export function SettingsModal({ isOpen, onClose, access, initialTab = "options" 
                     className="profile-modal-btn profile-modal-btn-primary"
                     style={{ padding: "6px 14px", fontSize: "0.8rem" }}
                   >
-                    {savingEq ? "Menyimpan…" : "Simpan EQ ke Akun"}
+                    {savingEq ? "Menyimpan…" : "Simpan ke akun"}
                   </button>
                 </div>
               )}
@@ -410,16 +385,6 @@ export function SettingsModal({ isOpen, onClose, access, initialTab = "options" 
         </div>
 
         <div className="profile-modal-footer">
-          <div className="profile-modal-actions">
-            <button
-              type="button"
-              onClick={onClose}
-              className="profile-modal-btn profile-modal-btn-secondary"
-            >
-              Tutup
-            </button>
-          </div>
-
           <div className="profile-modal-divider" />
 
           <div className="profile-modal-utility-section">

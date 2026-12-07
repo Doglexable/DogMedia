@@ -22,22 +22,18 @@ describe("ProfileModal", () => {
     expect(markup).toContain('role="dialog"');
     expect(markup).toContain('aria-modal="true"');
     expect(markup).toContain("Profile</h2>");
-    expect(markup).toContain("alice</strong>");
     expect(markup).toContain("Administrator</span>");
-    expect(markup).toContain('class="profile-modal-avatar-preview-img"');
-    expect(markup).toContain('src="/api/profile-pictures/fine?size=l"');
     expect(markup).toContain('class="settings-tabs profile-modal-tabs"');
     expect(markup).toContain('class="settings-tab-label">Profile</span>');
     expect(markup).toContain('class="settings-tab-label">Security</span>');
-    expect(markup).toContain('class="profile-modal-settings-shortcut-btn"');
-    expect(markup).toContain("Pengaturan &amp; EQ Audio</span>");
+    expect(markup).not.toContain('class="profile-modal-settings-shortcut-btn"');
     expect(markup).not.toContain('class="settings-tab-label">EQ</span>');
     expect(markup).toContain('id="profile-username"');
     expect(markup).toContain('value="alice"');
-    expect(markup).toContain("Profile Picture &amp; Credits</strong>");
-    expect(markup).toContain("Active: fine");
-    expect(markup).toContain(">Update user</button>");
-    expect(markup).toContain(">Batal</button>");
+    expect(markup).toContain("Profile picture</strong>");
+    expect(markup).toContain("Avatar credits</summary>");
+    expect(markup).toContain(">Save changes</button>");
+    expect(markup).not.toContain(">Batal</button>");
     expect(markup).toContain("profile-modal-clear-cache-btn");
     expect(markup).toContain("Clear cache</span>");
     expect(markup).toContain("Dogmedia Web");
@@ -54,9 +50,7 @@ describe("ProfileModal", () => {
       />
     );
 
-    expect(markup).toContain("bob</strong>");
     expect(markup).toContain("Standard User</span>");
-    expect(markup).toContain('src="/api/profile-pictures/scared?size=l"');
-    expect(markup).toContain("Active: scared");
+    expect(markup).toContain('value="bob"');
   });
 });

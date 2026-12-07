@@ -3,7 +3,6 @@ import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faCircleUser } from "@fortawesome/free-solid-svg-icons/faCircleUser";
 import { faLock } from "@fortawesome/free-solid-svg-icons/faLock";
 import { faRightFromBracket } from "@fortawesome/free-solid-svg-icons/faRightFromBracket";
-import { faGear } from "@fortawesome/free-solid-svg-icons/faGear";
 import { faXmark } from "@fortawesome/free-solid-svg-icons/faXmark";
 import { faCheck } from "@fortawesome/free-solid-svg-icons/faCheck";
 import { faRotateRight } from "@fortawesome/free-solid-svg-icons/faRotateRight";
@@ -16,7 +15,7 @@ const PROFILE_TABS = [
   { id: "security", label: "Security", icon: faLock },
 ];
 
-export function ProfileModal({ isOpen, onClose, access, onOpenSettings }) {
+export function ProfileModal({ isOpen, onClose, access }) {
   const currentUsername = access?.username || "";
   const currentAvatar = access?.profile_picture || access?.user?.profile_picture || "fine";
   const tier = access?.tier ?? 0;
@@ -25,7 +24,6 @@ export function ProfileModal({ isOpen, onClose, access, onOpenSettings }) {
   const [avatar, setAvatar] = useState(currentAvatar);
   const [availableAvatars, setAvailableAvatars] = useState([]);
   const [creditsText, setCreditsText] = useState("");
-  const [showCreditsRaw, setShowCreditsRaw] = useState(false);
   const [password, setPassword] = useState("");
   const [currentPassword, setCurrentPassword] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -42,7 +40,6 @@ export function ProfileModal({ isOpen, onClose, access, onOpenSettings }) {
       setError("");
       setSuccess("");
       setActiveTab("profile");
-      setShowCreditsRaw(false);
       setClearingCache(false);
     }
   }, [isOpen, currentUsername, currentAvatar]);
@@ -169,7 +166,7 @@ export function ProfileModal({ isOpen, onClose, access, onOpenSettings }) {
     access?.logout?.();
   };
 
-  const activeAvatarName = availableAvatars.find((p) => p.id === avatar)?.name || avatar;
+  const hasChanges = username.trim() !== currentUsername || avatar !== currentAvatar || password.length > 0;
 
   return (
     <div
@@ -183,9 +180,12 @@ export function ProfileModal({ isOpen, onClose, access, onOpenSettings }) {
     >
       <div className="profile-modal">
         <div className="profile-modal-header">
-          <h2 id="profile-modal-title" className="profile-modal-title">
-            Profile
-          </h2>
+          <div className="profile-modal-heading">
+            <h2 id="profile-modal-title" className="profile-modal-title">Profile</h2>
+            <span className={`profile-modal-role-pill ${tier >= 100 ? "profile-modal-role-pill--admin" : "profile-modal-role-pill--user"}`}>
+              {tier >= 100 ? <><FontAwesomeIcon icon={faStar} className="profile-modal-role-icon" /> Administrator</> : "Standard User"}
+            </span>
+          </div>
           <button
             type="button"
             className="profile-modal-close"
@@ -199,45 +199,6 @@ export function ProfileModal({ isOpen, onClose, access, onOpenSettings }) {
 
         <form onSubmit={handleSubmit} className="profile-modal-form-wrapper">
           <div className="profile-modal-body">
-            <div className={`profile-modal-user-card ${tier >= 100 ? "profile-modal-user-card--admin" : ""}`}>
-            <span className={`profile-modal-user-avatar ${tier >= 100 ? "profile-modal-user-avatar--admin" : ""}`}>
-              <img
-                src={profilePictureUrl(avatar, "l")}
-                alt={currentUsername}
-                className="profile-modal-avatar-preview-img"
-                onError={(e) => {
-                  e.currentTarget.style.display = "none";
-                  if (e.currentTarget.nextSibling) e.currentTarget.nextSibling.style.display = "flex";
-                }}
-              />
-              <FontAwesomeIcon icon={faCircleUser} style={{ display: "none" }} />
-              {tier >= 100 && (
-                <span className="profile-modal-avatar-admin-badge" title="Administrator" aria-hidden="true">
-                  <FontAwesomeIcon icon={faStar} />
-                </span>
-              )}
-            </span>
-            <div className="profile-modal-user-details">
-              <div className="profile-modal-name-row">
-                <strong className="profile-modal-username">{currentUsername || "User"}</strong>
-                {tier >= 100 && (
-                  <span className="profile-modal-username-sparkle" title="Administrator" aria-hidden="true">
-                    ✦
-                  </span>
-                )}
-              </div>
-              <span className={`profile-modal-role-pill ${tier >= 100 ? "profile-modal-role-pill--admin" : "profile-modal-role-pill--user"}`}>
-                {tier >= 100 ? (
-                  <>
-                    <FontAwesomeIcon icon={faStar} className="profile-modal-role-icon" /> Administrator
-                  </>
-                ) : (
-                  "Standard User"
-                )}
-              </span>
-            </div>
-          </div>
-
           <div className="settings-tabs profile-modal-tabs" role="tablist">
             {PROFILE_TABS.map((t) => {
               const isSelected = activeTab === t.id;
@@ -255,21 +216,6 @@ export function ProfileModal({ isOpen, onClose, access, onOpenSettings }) {
                 </button>
               );
             })}
-          </div>
-
-          <div style={{ display: "flex", justifyContent: "flex-end", margin: "-6px 0 14px" }}>
-            <button
-              type="button"
-              className="profile-modal-settings-shortcut-btn"
-              title="Open Settings & Audio Equalizer"
-              onClick={() => {
-                onClose();
-                onOpenSettings?.();
-              }}
-            >
-              <FontAwesomeIcon icon={faGear} />
-              <span>Pengaturan &amp; EQ Audio</span>
-            </button>
           </div>
 
           <div className="profile-modal-form">
@@ -292,17 +238,13 @@ export function ProfileModal({ isOpen, onClose, access, onOpenSettings }) {
                     disabled={submitting}
                   />
                   <small className="profile-modal-help">
-                    3–40 characters (letters, numbers, dots, underscores, hyphens).
+                    3–40 characters: letters, numbers, dots, underscores, or hyphens.
                   </small>
                 </div>
 
-                {/* Profile Picture & Credits */}
                 <div className="profile-modal-section-group">
                   <div className="profile-modal-section-title">
-                    <strong>Profile Picture &amp; Credits</strong>
-                    <small className="profile-modal-collapsible-subtitle">
-                      Active: {activeAvatarName}
-                    </small>
+                    <strong>Profile picture</strong>
                   </div>
 
                   <div
@@ -333,56 +275,10 @@ export function ProfileModal({ isOpen, onClose, access, onOpenSettings }) {
                     })}
                   </div>
 
-                  {/* Credits Section */}
-                  <div className="profile-modal-credits">
-                    <div className="profile-modal-credits-header">
-                      <strong>Expedition 33 Emotes Credits</strong>
-                      {creditsText && (
-                        <button
-                          type="button"
-                          className="profile-modal-credits-toggle"
-                          onClick={() => setShowCreditsRaw((v) => !v)}
-                        >
-                          {showCreditsRaw ? "Hide CREDITS.txt" : "View CREDITS.txt"}
-                        </button>
-                      )}
-                    </div>
-                    <p className="profile-modal-credits-desc">
-                      Official community emotes by talented artists:
-                    </p>
-                    <ul className="profile-modal-credits-list">
-                      <li>
-                        <a
-                          href="https://x.com/comickergirl"
-                          target="_blank"
-                          rel="noopener noreferrer"
-                        >
-                          comickergirl (Sarah Leuver)
-                        </a>
-                      </li>
-                      <li>
-                        <a
-                          href="https://x.com/bugyakis"
-                          target="_blank"
-                          rel="noopener noreferrer"
-                        >
-                          Bugyakis
-                        </a>
-                      </li>
-                      <li>
-                        <a
-                          href="https://x.com/IrunoArt"
-                          target="_blank"
-                          rel="noopener noreferrer"
-                        >
-                          IrunoArt
-                        </a>
-                      </li>
-                    </ul>
-                    {showCreditsRaw && creditsText && (
-                      <pre className="profile-modal-credits-raw">{creditsText}</pre>
-                    )}
-                  </div>
+                  <details className="profile-modal-credits">
+                    <summary>Avatar credits</summary>
+                    <pre className="profile-modal-credits-raw">{creditsText || "Community avatar artwork credits."}</pre>
+                  </details>
                 </div>
               </div>
             )}
@@ -390,10 +286,7 @@ export function ProfileModal({ isOpen, onClose, access, onOpenSettings }) {
             {activeTab === "security" && (
               <div className="profile-modal-tab-content">
                 <div className="profile-modal-section-title">
-                  <strong>Change Password</strong>
-                  <small className="profile-modal-collapsible-subtitle">
-                    {password ? "New password entered" : "Leave blank to keep current password"}
-                  </small>
+                  <strong>Change password</strong>
                 </div>
 
                 <div className="profile-modal-field">
@@ -412,7 +305,7 @@ export function ProfileModal({ isOpen, onClose, access, onOpenSettings }) {
                     disabled={submitting}
                   />
                   <small className="profile-modal-help">
-                    Minimum 12 characters if updating password.
+                    Leave blank to keep your current password. New passwords need 12 characters.
                   </small>
                 </div>
 
@@ -425,13 +318,12 @@ export function ProfileModal({ isOpen, onClose, access, onOpenSettings }) {
                     type="password"
                     className="profile-modal-input"
                     autoComplete="current-password"
-                    placeholder="Required to confirm password change"
                     value={currentPassword}
                     onChange={(e) => setCurrentPassword(e.target.value)}
                     disabled={submitting}
                   />
                   <small className="profile-modal-help">
-                    Required when changing password.
+                    Required to save a new password.
                   </small>
                 </div>
               </div>
@@ -456,18 +348,10 @@ export function ProfileModal({ isOpen, onClose, access, onOpenSettings }) {
           <div className="profile-modal-actions">
             <button
               type="submit"
-              disabled={submitting}
+              disabled={submitting || !hasChanges}
               className="profile-modal-btn profile-modal-btn-primary"
             >
-              {submitting ? "Updating…" : "Update user"}
-            </button>
-            <button
-              type="button"
-              disabled={submitting}
-              onClick={onClose}
-              className="profile-modal-btn profile-modal-btn-secondary"
-            >
-              Batal
+              {submitting ? "Saving…" : "Save changes"}
             </button>
           </div>
 
@@ -486,8 +370,6 @@ export function ProfileModal({ isOpen, onClose, access, onOpenSettings }) {
               <span>{clearingCache ? "Clearing…" : "Clear cache"}</span>
             </button>
           </div>
-
-          <div className="profile-modal-divider" />
 
           <div className="profile-modal-logout-section">
             <button

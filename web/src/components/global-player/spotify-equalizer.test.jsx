@@ -61,7 +61,7 @@ describe("SpotifyEqualizer component", () => {
     expect(markup).toContain("spotify-eq-curve-line");
   });
 
-  it("renders preset pills for all presets and reset button without redundant select dropdown", () => {
+  it("renders preset pills without redundant controls", () => {
     const markup = renderToStaticMarkup(<SpotifyEqualizer {...defaultProps} />);
 
     for (const { label } of Object.values(EQ_PRESETS)) {
@@ -69,7 +69,7 @@ describe("SpotifyEqualizer component", () => {
     }
     expect(markup).not.toContain("spotify-eq-select");
     expect(markup).toContain("spotify-eq-pills-bar");
-    expect(markup).toContain("spotify-eq-reset-btn");
+    expect(markup).not.toContain("spotify-eq-reset-btn");
   });
 
   it("shows active preset styling and genre descriptions", () => {
@@ -118,19 +118,19 @@ describe("SpotifyEqualizer component", () => {
     expect(markup).toContain("Target dB");
     expect(markup).toContain("+4.5 dB");
     expect(markup).toContain("spotify-eq-target-slider");
-    expect(markup).toContain("Adjust EQ to Target");
+    expect(markup).toContain("Match curve");
     expect(markup).toContain("spotify-eq-target-line");
     expect(markup).toContain("Target +4.5dB");
   });
 
-  it("indicates Peak Matched when curve peak is already at target dB", () => {
+  it("shows a matched status when curve peak is already at target dB", () => {
     const rockGains = [3, 5, 3, 0, 3, 5, 5, 3, 2, 0]; // peak is 5
     const markup = renderToStaticMarkup(
       <SpotifyEqualizer {...defaultProps} gains={rockGains} targetDb={5} />
     );
 
-    expect(markup).toContain("Peak Matched");
-    expect(markup).toContain("spotify-eq-target-apply-btn--matched");
+    expect(markup).toContain("Matched");
+    expect(markup).toContain("spotify-eq-target-matched");
   });
 });
 

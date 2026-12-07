@@ -61,6 +61,17 @@ for package_type in "${package_types[@]}"; do
     "$engine" image exists "$image" || { echo "error: package image not found: $image" >&2; exit 1; }
     echo "Exporting $package_type package from $image..."
   else
+    case "$package_type" in
+      deb) base_image=localhost/dogmedia-desktop-deb-base:rust-1.88-trixie ;;
+      rpm) base_image=localhost/dogmedia-desktop-rpm-base:fedora-43 ;;
+    esac
+    if ! "$engine" image exists "$base_image"; then
+      echo "Building reusable $package_type build image..."
+      "$engine" build \
+        --file "$script_dir/Containerfile.$package_type-base" \
+        --tag "$base_image" \
+        "$repo_dir"
+    fi
     echo "Building $package_type package with $engine..."
     "$engine" build \
       --file "$script_dir/Containerfile.$package_type" \

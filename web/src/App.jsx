@@ -7,6 +7,7 @@ import { lazyWithRetry } from "./utils/lazy-with-retry";
 import { APP_VERSION_LABEL } from "./version";
 import { clearStoredPlaybackSession, getStoredPlaybackSession } from "./components/global-player/playback-session-storage";
 import { NewLogoMark } from "./components/new-logo-mark";
+import { TurnstileCaptcha } from "./components/turnstile-captcha";
 
 const SharedLikedMusic = lazyWithRetry(() => import("./pages/SharedLikedMusic"));
 const SharedMusic = lazyWithRetry(() => import("./pages/SharedMusic"));
@@ -20,6 +21,9 @@ function AccessGuard({ children }) {
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [captchaConfig, setCaptchaConfig] = useState(null);
+  const [captchaToken, setCaptchaToken] = useState("");
+  const [captchaResetKey, setCaptchaResetKey] = useState(0);
 
   useEffect(() => {
     const requireLogin = () => setStatus({ ok: false });
@@ -29,6 +33,10 @@ function AccessGuard({ children }) {
       if (!res.ok) throw new Error("Server unavailable");
       return { ok: true, ...await res.json() };
     }).then(setStatus).catch(() => setStatus({ ok: false, offline: true }));
+    api("/api/auth/register-config")
+      .then(async (response) => response.ok ? response.json() : null)
+      .then((config) => setCaptchaConfig(config || { enabled: false }))
+      .catch(() => setCaptchaConfig({ enabled: false }));
     return () => window.removeEventListener("dogmedia:login-required", requireLogin);
   }, []);
 
@@ -50,15 +58,22 @@ function AccessGuard({ children }) {
       <form className="w-full max-w-sm rounded-2xl border border-white/10 bg-surface p-6 shadow-2xl" onSubmit={async (event) => {
         event.preventDefault();
         setError("");
+        if (mode === "register" && !captchaToken) {
+          setError("Selesaikan CAPTCHA sebelum membuat akun.");
+          return;
+        }
         setSubmitting(true);
         try {
-          const response = await api(`/api/auth/${mode}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ username, password }) });
+          const response = await api(`/api/auth/${mode}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ username, password, ...(mode === "register" ? { captchaToken } : {}) }) });
           const data = await response.json().catch(() => null);
           if (!response.ok) throw new Error(data?.error || "Authentication failed");
           setPassword("");
           setStatus({ ok: true, tier: data.user.tier, username: data.user.username, description: data.user.username, id: data.user.id });
         } catch (failure) { setError(failure.message); }
-        finally { setSubmitting(false); }
+        finally {
+          setSubmitting(false);
+          if (mode === "register") setCaptchaResetKey((key) => key + 1);
+        }
       }}>
         <NewLogoMark className="access-login-logo" />
         <h1 className="text-xl font-bold">{mode === "login" ? "Log in to Dogmedia" : "Create account"}</h1>
@@ -67,9 +82,11 @@ function AccessGuard({ children }) {
         <input id="account-username" autoComplete="username" required minLength={3} maxLength={40} value={username} onChange={(event) => setUsername(event.target.value)} className="mt-2 w-full rounded-lg border border-white/20 bg-transparent px-3 py-2 text-content" />
         <label className="mt-4 block text-sm font-semibold" htmlFor="account-password">Password</label>
         <input id="account-password" type="password" autoComplete={mode === "login" ? "current-password" : "new-password"} required minLength={mode === "register" ? 12 : undefined} value={password} onChange={(event) => setPassword(event.target.value)} className="mt-2 w-full rounded-lg border border-white/20 bg-transparent px-3 py-2 text-content" />
+        {mode === "register" && captchaConfig?.enabled && <TurnstileCaptcha key={mode} siteKey={captchaConfig.siteKey} resetKey={captchaResetKey} onToken={setCaptchaToken} />}
+        {mode === "register" && captchaConfig && !captchaConfig.enabled && <p className="mt-4 text-sm text-red-400" role="alert">Pendaftaran belum tersedia. CAPTCHA belum dikonfigurasi oleh admin.</p>}
         {error && <p role="alert" className="mt-3 text-sm text-red-400">{error}</p>}
-        <button type="submit" disabled={submitting} className="mt-5 w-full rounded-lg bg-primary px-4 py-2 font-semibold text-white">{mode === "login" ? "Log in" : "Create account"}</button>
-        <button type="button" onClick={() => { setMode(mode === "login" ? "register" : "login"); setError(""); }} className="mt-4 block text-sm text-primary">{mode === "login" ? "Create an account" : "Already have an account? Log in"}</button>
+        <button type="submit" disabled={submitting || (mode === "register" && (!captchaConfig || !captchaConfig.enabled || !captchaToken))} className="mt-5 w-full rounded-lg bg-primary px-4 py-2 font-semibold text-white">{mode === "login" ? "Log in" : "Create account"}</button>
+        <button type="button" onClick={() => { setMode(mode === "login" ? "register" : "login"); setCaptchaToken(""); setError(""); }} className="mt-4 block text-sm text-primary">{mode === "login" ? "Create an account" : "Already have an account? Log in"}</button>
       </form>
     </div>
   );

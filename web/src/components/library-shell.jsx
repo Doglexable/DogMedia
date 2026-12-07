@@ -695,10 +695,6 @@ function GlobalSidebar({ access, categories, categoriesLoading }) {
         isOpen={profileOpen}
         onClose={() => setProfileOpen(false)}
         access={access}
-        onOpenSettings={() => {
-          setProfileOpen(false);
-          setSettingsOpen(true);
-        }}
       />
       <SettingsModal
         isOpen={settingsOpen}

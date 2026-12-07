@@ -201,8 +201,11 @@ const styles = {
   btn: (variant = "secondary", disabled = false) => ({
     display: "inline-flex",
     alignItems: "center",
+    justifyContent: "center",
     gap: 6,
-    padding: "7px 12px",
+    minHeight: 40,
+    boxSizing: "border-box",
+    padding: "0 14px",
     borderRadius: 8,
     fontSize: "0.82rem",
     fontWeight: 600,

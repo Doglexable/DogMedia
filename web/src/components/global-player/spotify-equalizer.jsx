@@ -1,7 +1,6 @@
 import { useRef, useState } from "react";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faSliders } from "@fortawesome/free-solid-svg-icons/faSliders";
-import { faRotateLeft } from "@fortawesome/free-solid-svg-icons/faRotateLeft";
 import { faMusic } from "@fortawesome/free-solid-svg-icons/faMusic";
 import { faFilm } from "@fortawesome/free-solid-svg-icons/faFilm";
 import { faCrosshairs } from "@fortawesome/free-solid-svg-icons/faCrosshairs";
@@ -216,28 +215,16 @@ export function SpotifyEqualizer({
 
   return (
     <div className="spotify-eq">
-      {/* ── Top Header / On-Off switch & Reset ── */}
+      {/* Playback state and the single enable control live together. */}
       <div className="spotify-eq-header">
         <div className="spotify-eq-title-wrap">
           <FontAwesomeIcon icon={faSliders} className="spotify-eq-header-icon" />
-          <span className="spotify-eq-title">Playback Equalizer</span>
+          <span className="spotify-eq-title">Equalizer</span>
           <span className={`spotify-eq-status-badge ${eqEnabled ? "spotify-eq-status-badge--on" : ""}`}>
             {eqEnabled ? "ON" : "OFF"}
           </span>
         </div>
         <div className="spotify-eq-header-actions">
-          <button
-            type="button"
-            className="spotify-eq-reset-btn"
-            onClick={() => {
-              onSetPreset("flat");
-              if (!eqEnabled) onSetEnabled(true);
-            }}
-            title="Reset to 0 dB Flat"
-          >
-            <FontAwesomeIcon icon={faRotateLeft} className="spotify-eq-reset-icon" />
-            <span>Reset</span>
-          </button>
           <label className="eq-toggle" title={eqEnabled ? "Disable EQ" : "Enable EQ"}>
             <input
               type="checkbox"
@@ -293,54 +280,38 @@ export function SpotifyEqualizer({
         </div>
       )}
 
-      {/* ── Target dB Level Setting & Adjust Action ── */}
-      <div className="spotify-eq-target-bar" role="group" aria-label="Target dB Level">
+      {/* One slider sets the target; one action matches the curve to it. */}
+      <div className="spotify-eq-target-bar" role="group" aria-label="Curve target">
         <div className="spotify-eq-target-info">
           <FontAwesomeIcon icon={faCrosshairs} className="spotify-eq-target-icon" />
-          <span className="spotify-eq-target-label">Target dB</span>
+          <span className="spotify-eq-target-label">Curve target</span>
           <span className="spotify-eq-target-badge">{formatGain(targetDb)} dB</span>
         </div>
 
         <div className="spotify-eq-target-controls">
-          <div className="spotify-eq-target-stepper">
-            <button
-              type="button"
-              className="spotify-eq-target-step-btn"
-              onClick={() => handleTargetChange(targetDb - 0.5)}
-              title="Decrease target dB"
-              aria-label="Decrease target dB"
-            >
-              −
-            </button>
-            <input
-              type="range"
-              min={gainMin}
-              max={gainMax}
-              step="0.5"
-              value={targetDb}
-              onChange={(e) => handleTargetChange(e.target.value)}
-              className="spotify-eq-target-slider"
-              aria-label="Target dB slider"
-            />
-            <button
-              type="button"
-              className="spotify-eq-target-step-btn"
-              onClick={() => handleTargetChange(targetDb + 0.5)}
-              title="Increase target dB"
-              aria-label="Increase target dB"
-            >
-              +
-            </button>
-          </div>
+          <input
+            type="range"
+            min={gainMin}
+            max={gainMax}
+            step="0.5"
+            value={targetDb}
+            onChange={(e) => handleTargetChange(e.target.value)}
+            className="spotify-eq-target-slider"
+            aria-label="Curve target in decibels"
+          />
 
-          <button
-            type="button"
-            className={`spotify-eq-target-apply-btn ${isTargetMatched ? "spotify-eq-target-apply-btn--matched" : ""}`}
-            onClick={handleApplyTarget}
-            title="Shift all bands so curve peak matches target dB"
-          >
-            <span>{isTargetMatched ? "Peak Matched" : "Adjust EQ to Target"}</span>
-          </button>
+          {isTargetMatched ? (
+            <span className="spotify-eq-target-matched" role="status">Matched</span>
+          ) : (
+            <button
+              type="button"
+              className="spotify-eq-target-apply-btn"
+              onClick={handleApplyTarget}
+              title="Match the curve peak to the target"
+            >
+              Match curve
+            </button>
+          )}
         </div>
       </div>
 

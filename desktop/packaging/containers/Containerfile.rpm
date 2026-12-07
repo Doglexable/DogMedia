@@ -1,21 +1,4 @@
-FROM registry.fedoraproject.org/fedora:43 AS builder
-
-RUN dnf install -y \
-        ca-certificates \
-        cargo \
-        gcc \
-        gstreamer1-devel \
-        gstreamer1-plugin-libav \
-        gstreamer1-plugins-bad-free \
-        gstreamer1-plugins-base \
-        gstreamer1-plugins-base-devel \
-        gstreamer1-plugins-good \
-        make \
-        openssl-devel \
-        pkgconf-pkg-config \
-        rpm-build \
-        rust \
-    && dnf clean all
+FROM localhost/dogmedia-desktop-rpm-base:fedora-43 AS builder
 
 WORKDIR /src
 COPY LICENSE package.json ./

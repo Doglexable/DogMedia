@@ -325,6 +325,18 @@ CONTAINER_ENGINE=docker npm run package:desktop:containers
 ```
 
 The Debian build uses Debian 13 (Trixie), while the RPM build uses Fedora 43.
+Build dependencies live in separate, versioned base images. The package command
+builds each base only when it is missing, then reuses it for subsequent package
+builds. You can prepare either image explicitly through Compose:
+
+```bash
+podman compose --profile desktop-packaging build desktop-deb-base
+podman compose --profile desktop-packaging build desktop-rpm-base
+```
+
+The package builder images are versioned independently from the app, so source
+changes do not reinstall the Ubuntu/Debian or Fedora packages. Rebuild a base
+image when its Containerfile changes or when you want to refresh its OS packages.
 Each container performs a release build, creates its package under
 `/packages`, and copies it to the host's `dist/packages/` directory. Container
 images remain cached to make later builds faster and may be removed normally

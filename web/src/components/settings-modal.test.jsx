@@ -35,7 +35,7 @@ describe("SettingsModal", () => {
     expect(markup).toContain("Prioritaskan kualitas stream tinggi</span>");
     expect(markup).toContain("Sidebar navigasi ringkas</span>");
     expect(markup).toContain('class="settings-toggle-switch"');
-    expect(markup).toContain("Tutup</button>");
+    expect(markup).toContain('aria-label="Close settings"');
     expect(markup).toContain("Clear cache</span>");
     expect(markup).toContain("Dogmedia Web");
   });
@@ -50,8 +50,8 @@ describe("SettingsModal", () => {
       />
     );
 
-    expect(markup).toContain("Audio Equalizer (EQ)</strong>");
     expect(markup).toContain("profile-modal-eq-content");
-    expect(markup).toContain("Playback Equalizer");
+    expect(markup).toContain("spotify-eq-footer-hint");
+    expect(markup).toContain("Simpan ke akun");
   });
 });
