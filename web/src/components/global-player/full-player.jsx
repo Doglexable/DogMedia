@@ -335,6 +335,7 @@ export function FullPlayer({
             <div className="fullscreen-player-actions" aria-label="Track actions">
               {/* Unified Settings — Quality / Timer (no speed for audio) */}
               <SettingsControl
+                disabled={controlsLocked}
                 variant="fullscreen"
                 showSpeed={false}
                 currentMedia={currentMedia}
@@ -457,6 +458,7 @@ export function FullPlayer({
                 aria-pressed={muted || volume <= 0}
                 title={muted || volume <= 0 ? "Unmute" : "Mute"}
                 onClick={onToggleMute}
+                disabled={controlsLocked}
               >
                 <FontAwesomeIcon icon={getVolumeIcon(volume, muted)} />
               </button>
@@ -470,6 +472,7 @@ export function FullPlayer({
                 aria-valuetext={muted ? "Muted" : `${volumePercent}%`}
                 title={`Volume ${effectiveVolume}%`}
                 onChange={(event) => onChangeVolume(Number(event.target.value) / 100)}
+                disabled={controlsLocked}
                 className="fullscreen-player-volume-range"
               />
             </div>
@@ -612,7 +615,7 @@ export function FullPlayer({
 
       {resumePos !== null && (
         <div style={styles.resumePrompt}>
-          <button type="button" style={styles.resumeButton} onClick={onResume}>
+          <button type="button" style={styles.resumeButton} disabled={controlsLocked} onClick={onResume}>
             Resume from {formatDuration(resumePos)}
           </button>
         </div>

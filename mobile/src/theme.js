@@ -1,6 +1,6 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { createContext, createElement, useCallback, useContext, useEffect, useMemo, useState } from "react";
-import { useColorScheme } from "react-native";
+import { useColorScheme, View } from "react-native";
 import { Colors, Typography, Spacings, BorderRadiuses } from "react-native-ui-lib";
 
 export const THEME_MODES = ["system", "light", "dark"];
@@ -198,6 +198,7 @@ export function useTheme() {
 export function ThemeProvider({ children }) {
   const systemScheme = useColorScheme();
   const [mode, setModeState] = useState("system");
+  const [ready, setReady] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -205,7 +206,8 @@ export function ThemeProvider({ children }) {
       .then((stored) => {
         if (!cancelled) setModeState(normalizeThemeMode(stored));
       })
-      .catch(() => {});
+      .catch(() => {})
+      .finally(() => { if (!cancelled) setReady(true); });
     return () => { cancelled = true; };
   }, []);
 
@@ -238,6 +240,7 @@ export function ThemeProvider({ children }) {
     toggleMode,
   }), [mode, resolvedMode, setMode, toggleMode]);
 
+  if (!ready) return createElement(View, { style: { flex: 1, backgroundColor: palettes[resolveThemeMode("system", systemScheme)].bg } });
   return createElement(ThemeContext.Provider, { value }, children);
 }
 

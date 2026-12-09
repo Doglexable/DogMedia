@@ -591,6 +591,7 @@ pub(crate) fn VideoPlayer(
                                 r#type: "button",
                                 class: if snapshot.coordinator.has_sleep_timer() { "video-player-ctrl-btn video-player-ctrl-btn--active" } else { "video-player-ctrl-btn" },
                                 aria_label: "Playback settings",
+                                disabled: playback.session_unavailable,
                                 title: "Playback settings",
                                 onclick: move |e: MouseEvent| {
                                     e.stop_propagation();

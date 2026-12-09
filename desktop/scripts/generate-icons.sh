@@ -7,11 +7,7 @@ repo_dir=$(cd -- "$desktop_dir/.." && pwd)
 
 source_master="${1:-}"
 if [[ -z "$source_master" ]]; then
-  if [[ -f "$repo_dir/icon-dogmedia.png" ]]; then
-    source_master="$repo_dir/icon-dogmedia.png"
-  else
-    source_master="$repo_dir/web/public/web-app-manifest-512x512.png"
-  fi
+  source_master="$repo_dir/web/public/dogmedia-mark-512.png"
 fi
 
 if [[ ! -f "$source_master" ]]; then

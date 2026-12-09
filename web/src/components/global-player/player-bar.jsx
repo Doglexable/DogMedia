@@ -75,7 +75,7 @@ export const PlayerBar = memo(function PlayerBar({
 
       <div className="web-mini-transport">
         <div className="web-mini-transport-buttons">
-          {!isImage && <ShuffleButton active={shuffleEnabled} onClick={onToggleShuffle} />}
+          {!isImage && <ShuffleButton active={shuffleEnabled} disabled={controlsLocked} onClick={onToggleShuffle} />}
           <TransportControls
             disabled={controlsLocked}
             hasNext={hasNext}
@@ -85,7 +85,7 @@ export const PlayerBar = memo(function PlayerBar({
             onToggle={onToggle}
             paused={paused}
           />
-          {!isImage && <LoopButton mode={loopMode} onClick={onToggleLoop} />}
+          {!isImage && <LoopButton mode={loopMode} disabled={controlsLocked} onClick={onToggleLoop} />}
         </div>
         <PlaybackProgress
           currentMedia={currentMedia}
@@ -97,6 +97,7 @@ export const PlayerBar = memo(function PlayerBar({
       </div>
 
       <div className="web-mini-tools">
+        <fieldset disabled={controlsLocked} style={{ display: "contents" }}>
         <QualityControl
           currentMedia={currentMedia}
           quality={quality}
@@ -118,6 +119,7 @@ export const PlayerBar = memo(function PlayerBar({
           onSetSleepTimer={onSetSleepTimer}
         />
         <QueueButton active={queueOpen} onClick={onOpenQueue} />
+        </fieldset>
       </div>
 
       <SpotifyConnectBar

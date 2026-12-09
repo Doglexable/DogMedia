@@ -35,7 +35,11 @@
     "splash": {
       "image": "./assets/splash-mark-v2.png",
       "resizeMode": "contain",
-      "backgroundColor": "#050607"
+      "backgroundColor": "#f8f8f7",
+      "dark": {
+        "image": "./assets/splash-mark-v2.png",
+        "backgroundColor": "#0a0a0a"
+      }
     },
     "extra": {
       "apiUrlNote": "Set EXPO_PUBLIC_API_URL, e.g. http://10.0.2.2:3001 or http://<lan-ip>:3001"

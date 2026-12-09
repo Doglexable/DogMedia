@@ -1,6 +1,7 @@
 import { useMemo } from "react";
 import Ionicons from "@expo/vector-icons/Ionicons";
-import { Image, Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
+import { Image } from "expo-image";
+import { Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import { mediaThumbnailUrl, protectedMediaSource } from "../api";
 import { alpha, radii, spacing, useTheme } from "../theme";
 import { formatDuration, getPlaybackProgress, resolveMediaArtist } from "../utils/media";
@@ -42,6 +43,8 @@ export function MiniPlayer({ navigation }) {
         style={[styles.surface, player.controlsLocked && styles.surfaceWithConnect]}
       >
         <Image
+          cachePolicy="memory-disk"
+          contentFit="cover"
           source={protectedMediaSource(offline.resolveThumbnailUri(media.id) || mediaThumbnailUrl(media.id))}
           style={styles.cover}
         />

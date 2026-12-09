@@ -728,6 +728,7 @@ pub fn VolumeSlider(
     value: f64,
     onchange: EventHandler<f64>,
     #[props(default = String::new())] class: String,
+    #[props(default = false)] disabled: bool,
 ) -> Element {
     let initial = (value * 100.0).clamp(0.0, 100.0);
     let mut slider_value = use_signal(|| initial);
@@ -738,6 +739,7 @@ pub fn VolumeSlider(
     rsx! {
         Slider {
             class,
+            disabled,
             min: 0.0,
             max: 100.0,
             step: 1.0,

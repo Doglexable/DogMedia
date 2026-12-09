@@ -16,7 +16,8 @@ import { DownloadsScreen } from "./screens/downloads-screen";
 import { FavoritesScreen } from "./screens/favorites-screen";
 import { PlayerScreen } from "./screens/player-screen";
 import { WrappedScreen } from "./screens/wrapped-screen";
-import { ThemeProvider, ThemeToggle, useTheme } from "./theme";
+import { ThemeProvider, alpha, useTheme } from "./theme";
+import { AppAlertHost } from "./components/app-alert";
 import {
   EQ_BANDS,
   EQ_PRESETS,
@@ -40,6 +41,7 @@ export function useAccess() {
 }
 
 function LoadingScreen() {
+  const { colors, resolvedMode } = useTheme();
   const pulse = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
@@ -70,24 +72,24 @@ function LoadingScreen() {
   };
 
   return (
-    <View style={styles.loading} accessibilityLabel="Opening Dogmedia private library">
+    <View style={[styles.loading, { backgroundColor: colors.bg }]} accessibilityLabel="Opening Dogmedia private library">
       <View style={styles.splashMarkWrap}>
-        <Animated.View style={[styles.splashHalo, haloStyle]} />
+        <Animated.View style={[styles.splashHalo, { backgroundColor: alpha(colors.primary, resolvedMode === "dark" ? 0.08 : 0.06), borderColor: alpha(colors.primary, 0.28) }, haloStyle]} />
         <Image
           accessibilityIgnoresInvertColors
           accessible={false}
-          source={require("../assets/splash-mark-v2.png")}
+          source={require("../assets/logo.png")}
           resizeMode="contain"
           style={styles.splashMark}
         />
       </View>
 
-      <Text style={styles.splashWordmark}>DOGMEDIA</Text>
-      <Text style={styles.splashTagline}>YOUR PRIVATE MEDIA LIBRARY</Text>
+      <Text style={[styles.splashWordmark, { color: colors.text }]}>DOGMEDIA</Text>
+      <Text style={[styles.splashTagline, { color: colors.muted }]}>YOUR PRIVATE MEDIA LIBRARY</Text>
 
       <View style={styles.loadingStatus}>
-        <ActivityIndicator color="#22b8ff" size="small" />
-        <Text style={styles.loadingText}>Opening your library</Text>
+        <ActivityIndicator color={colors.primary} size="small" />
+        <Text style={[styles.loadingText, { color: colors.muted }]}>Opening your library</Text>
       </View>
     </View>
   );
@@ -95,6 +97,7 @@ function LoadingScreen() {
 
 function AccessGuard({ children }) {
   const offline = useOffline();
+  const { colors } = useTheme();
   const [status, setStatus] = useState("loading");
   const [mode, setMode] = useState("login");
   const [username, setUsername] = useState("");
@@ -116,18 +119,18 @@ function AccessGuard({ children }) {
         setStatus({ ok: true, ...data });
       })
       .catch((error) => {
-        console.warn("Access validation failed:", error?.message || error);
+        if (error?.status !== 401) console.warn("Access validation failed:", error?.message || error);
         setStatus({ ok: false });
       });
   }, [offline.validateAccess, offline.clearAccountData]);
 
   if (status === "loading") return <LoadingScreen />;
   if (!status.ok) return (
-    <View style={{ flex: 1, justifyContent: "center", padding: 28, backgroundColor: "#111219" }}>
-      <Text style={{ color: "white", fontSize: 24, fontWeight: "700", marginBottom: 12 }}>{mode === "login" ? "Log in to Dogmedia" : "Create account"}</Text>
-      <TextInput autoCapitalize="none" autoCorrect={false} value={username} onChangeText={setUsername} placeholder="Username" placeholderTextColor="#90919c" style={{ color: "white", borderColor: "#555", borderWidth: 1, borderRadius: 10, padding: 12, marginBottom: 12 }} />
-      <TextInput secureTextEntry autoCapitalize="none" autoCorrect={false} value={password} onChangeText={setPassword} placeholder="Password" placeholderTextColor="#90919c" style={{ color: "white", borderColor: "#555", borderWidth: 1, borderRadius: 10, padding: 12 }} />
-      {loginError ? <Text style={{ color: "#ff7b88", marginTop: 12 }}>{loginError}</Text> : null}
+    <View style={{ flex: 1, justifyContent: "center", padding: 28, backgroundColor: colors.bg }}>
+      <Text style={{ color: colors.text, fontSize: 24, fontWeight: "700", marginBottom: 12 }}>{mode === "login" ? "Log in to Dogmedia" : "Create account"}</Text>
+      <TextInput autoCapitalize="none" autoCorrect={false} value={username} onChangeText={setUsername} placeholder="Username" placeholderTextColor={colors.muted} style={{ color: colors.text, backgroundColor: colors.surface, borderColor: colors.cardBorder, borderWidth: 1, borderRadius: 10, padding: 12, marginBottom: 12 }} />
+      <TextInput secureTextEntry autoCapitalize="none" autoCorrect={false} value={password} onChangeText={setPassword} placeholder="Password" placeholderTextColor={colors.muted} style={{ color: colors.text, backgroundColor: colors.surface, borderColor: colors.cardBorder, borderWidth: 1, borderRadius: 10, padding: 12 }} />
+      {loginError ? <Text style={{ color: colors.danger, marginTop: 12 }}>{loginError}</Text> : null}
       <Pressable accessibilityRole="button" disabled={submitting} onPress={async () => {
         setLoginError("");
         setSubmitting(true);
@@ -141,8 +144,8 @@ function AccessGuard({ children }) {
           setStatus({ ok: true, ...access });
         } catch (error) { setLoginError(error.message || "Authentication failed"); }
         finally { setSubmitting(false); }
-      }} style={{ marginTop: 16, backgroundColor: "#e11d48", borderRadius: 10, padding: 14 }}><Text style={{ color: "white", textAlign: "center", fontWeight: "700" }}>{mode === "login" ? "Log in" : "Create account"}</Text></Pressable>
-      <Pressable accessibilityRole="button" onPress={() => { setMode(mode === "login" ? "register" : "login"); setLoginError(""); }} style={{ marginTop: 18 }}><Text style={{ color: "#22b8ff", textAlign: "center" }}>{mode === "login" ? "Create an account" : "Already have an account? Log in"}</Text></Pressable>
+      }} style={{ marginTop: 16, backgroundColor: colors.primary, borderRadius: 10, padding: 14 }}><Text style={{ color: colors.white, textAlign: "center", fontWeight: "700" }}>{mode === "login" ? "Log in" : "Create account"}</Text></Pressable>
+      <Pressable accessibilityRole="button" onPress={() => { setMode(mode === "login" ? "register" : "login"); setLoginError(""); }} style={{ marginTop: 18 }}><Text style={{ color: colors.primary, textAlign: "center" }}>{mode === "login" ? "Create an account" : "Already have an account? Log in"}</Text></Pressable>
     </View>
   );
 
@@ -167,7 +170,7 @@ const ACCOUNT_TABS = [
 
 function AccountScreen() {
   const access = useAccess();
-  const { colors } = useTheme();
+  const { colors, mode, toggleMode } = useTheme();
   const insets = useSafeAreaInsets();
   const currentUsername = access?.username || access?.description || "";
   const tier = access?.tier ?? 0;
@@ -313,9 +316,7 @@ function AccountScreen() {
       style={{ flex: 1, backgroundColor: colors.bg }}
       keyboardShouldPersistTaps="handled"
     >
-      <Text style={{ color: colors.text, fontSize: 24, fontWeight: "800", marginBottom: 18 }}>
-        Profile
-      </Text>
+      <Text style={{ color: colors.text, fontSize: 24, fontWeight: "800", marginBottom: 18 }}>Profile</Text>
 
       {/* User Card */}
       <View
@@ -328,7 +329,7 @@ function AccountScreen() {
           borderWidth: 1,
           borderColor: colors.cardBorder,
           borderRadius: 14,
-          marginBottom: 20,
+          marginBottom: 12,
         }}
       >
         <Ionicons name="person-circle-outline" size={48} color={colors.primary} />
@@ -362,6 +363,19 @@ function AccountScreen() {
           </View>
         </View>
       </View>
+
+      <Pressable
+        accessibilityLabel={`Theme: ${mode}. Tap to switch theme`}
+        accessibilityHint="Cycles through system, light, and dark themes"
+        accessibilityRole="button"
+        onPress={toggleMode}
+        style={{ flexDirection: "row", alignItems: "center", gap: 9, paddingHorizontal: 14, paddingVertical: 12, marginBottom: 20, backgroundColor: colors.card, borderColor: colors.cardBorder, borderWidth: 1, borderRadius: 10 }}
+      >
+        <Ionicons name={mode === "light" ? "sunny" : mode === "dark" ? "moon" : "contrast"} size={19} color={colors.primary} />
+        <Text style={{ flex: 1, color: colors.text, fontSize: 13, fontWeight: "700" }}>Theme</Text>
+        <Text style={{ color: colors.muted, fontSize: 12, fontWeight: "700" }}>{mode === "system" ? "System" : mode === "light" ? "Light" : "Dark"}</Text>
+        <Ionicons name="chevron-forward" size={15} color={colors.muted} />
+      </Pressable>
 
       {/* Settings Tab Strip */}
       <View
@@ -723,12 +737,11 @@ function AccountScreen() {
 
 function Tabs() {
   const access = useAccess();
-  const { colors, mode, toggleMode } = useTheme();
+  const { colors } = useTheme();
   const insets = useSafeAreaInsets();
   const [wrappedAvailable, setWrappedAvailable] = useState(true);
   const [currentTab, setCurrentTab] = useState("Home");
   const showWrapped = wrappedAvailable || currentTab === "Wrapped";
-  const themeIcon = mode === "light" ? "sunny" : mode === "dark" ? "moon" : "contrast";
 
   const loadWrappedAccess = useCallback(() => {
     return apiJson("/api/wrapped/access")
@@ -800,19 +813,6 @@ function Tabs() {
         </Tab.Screen>
       )}
       <Tab.Screen name="Account" component={AccountScreen} options={{ tabBarIcon: (props) => <TabIcon {...props} name="person" outlineName="person-outline" /> }} />
-      <Tab.Screen
-        name="Theme"
-        component={ThemeToggle}
-        listeners={{
-          tabPress: (event) => {
-            event.preventDefault();
-            toggleMode();
-          },
-        }}
-        options={{
-          tabBarIcon: (props) => <TabIcon {...props} name={themeIcon} outlineName={themeIcon} />,
-        }}
-      />
     </Tab.Navigator>
   );
 }
@@ -893,6 +893,7 @@ export default function App() {
       <SafeAreaProvider>
         <ThemeProvider>
           <AppShell />
+          <AppAlertHost />
         </ThemeProvider>
       </SafeAreaProvider>
     </GestureHandlerRootView>
@@ -908,26 +909,26 @@ const styles = StyleSheet.create({
     paddingBottom: 18,
   },
   splashMarkWrap: {
-    width: 252,
-    height: 252,
+    width: 190,
+    height: 190,
     alignItems: "center",
     justifyContent: "center",
   },
   splashHalo: {
     position: "absolute",
-    width: 198,
-    height: 198,
-    borderRadius: 99,
+    width: 176,
+    height: 176,
+    borderRadius: 88,
     backgroundColor: "rgba(22,140,255,0.08)",
     borderColor: "rgba(61,227,242,0.28)",
     borderWidth: 1,
   },
   splashMark: {
-    width: 252,
-    height: 252,
+    width: 156,
+    height: 156,
   },
   splashWordmark: {
-    marginTop: -16,
+    marginTop: 8,
     color: "#f4f4f5",
     fontSize: 23,
     fontWeight: "900",

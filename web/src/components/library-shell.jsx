@@ -284,6 +284,12 @@ function GlobalSidebar({ access, categories, categoriesLoading }) {
   const closeCategories = () => setCategoriesOpen(false);
   const closeMaster = () => setMasterOpen(false);
   const closeCategoryMenu = useCallback(() => setCategoryMenu(null), []);
+  useEffect(() => {
+    if (!open) return undefined;
+    const onEscape = (event) => { if (event.key === "Escape") setOpen(false); };
+    window.addEventListener("keydown", onEscape);
+    return () => window.removeEventListener("keydown", onEscape);
+  }, [open]);
   const allCategories = Array.isArray(categories) ? categories : [];
   const categoriesById = new Map(allCategories.map((category) => [Number(category.id), category]));
   const visibleCategoryIds = new Set();
@@ -466,7 +472,7 @@ function GlobalSidebar({ access, categories, categoriesLoading }) {
       )}
 
       {/* ── Main sidebar (desktop always visible, tablet slide-out) ── */}
-      <aside className={`global-sidebar${open ? " global-sidebar--open" : ""}${compactSidebar ? " global-sidebar--compact" : ""}`} aria-label="Library navigation">
+      <aside className={`global-sidebar${open ? " global-sidebar--open" : ""}${compactSidebar && !open ? " global-sidebar--compact" : ""}${compactSidebar && open ? " global-sidebar--compact-expanded" : ""}`} aria-label="Library navigation">
         <div className="global-sidebar-header">
           <Link to="/" className="global-sidebar-brand" onClick={close}>
             <span className="min-w-0">
@@ -483,6 +489,12 @@ function GlobalSidebar({ access, categories, categoriesLoading }) {
             <FontAwesomeIcon icon={faXmark} />
           </button>
         </div>
+
+        {compactSidebar && !open && (
+          <button type="button" className="global-sidebar-expand" aria-label="Expand navigation" aria-expanded={false} onClick={() => setOpen(true)}>
+            <FontAwesomeIcon icon={faBars} />
+          </button>
+        )}
 
         <nav className="global-sidebar-nav" aria-label="Main navigation">
           <SidebarLink to="/" icon={faHouse} active={location.pathname === "/" && !liked && !selectedCategory} onClick={close}>All media</SidebarLink>

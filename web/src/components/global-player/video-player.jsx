@@ -537,16 +537,19 @@ export function VideoPlayer({
           break;
         case "arrowup":
           e.preventDefault();
+          if (controlsLocked) break;
           onChangeVolume(Math.min(volume + 0.1, 1));
           showFeedbackToast(`Volume ${Math.round(Math.min(volume + 0.1, 1) * 100)}%`, faVolumeHigh);
           break;
         case "arrowdown":
           e.preventDefault();
+          if (controlsLocked) break;
           onChangeVolume(Math.max(volume - 0.1, 0));
           showFeedbackToast(`Volume ${Math.round(Math.max(volume - 0.1, 0) * 100)}%`, faVolumeLow);
           break;
         case "m":
           e.preventDefault();
+          if (controlsLocked) break;
           onToggleMute();
           showFeedbackToast(muted ? "Unmuted" : "Muted", muted ? faVolumeHigh : faVolumeXmark);
           break;
@@ -842,6 +845,7 @@ export function VideoPlayer({
                     type="button"
                     className="video-player-ctrl-btn"
                     aria-label={muted || volume <= 0 ? "Unmute (M)" : "Mute (M)"}
+                    disabled={controlsLocked}
                     title={muted || volume <= 0 ? "Unmute (M)" : "Mute (M)"}
                     onClick={onToggleMute}
                   >
@@ -858,6 +862,7 @@ export function VideoPlayer({
                       aria-valuetext={muted ? "Muted" : `${volumePercent}%`}
                       title={`Volume ${volumePercent}%`}
                       onChange={(e) => onChangeVolume(Number(e.target.value) / 100)}
+                      disabled={controlsLocked}
                       className="video-player-volume-range"
                     />
                   </div>
@@ -903,6 +908,7 @@ export function VideoPlayer({
 
                 {/* Unified Settings — Quality / Speed / Timer */}
                 <SettingsControl
+                  disabled={controlsLocked}
                   variant="video-ctrl"
                   showSpeed
                   currentMedia={currentMedia}

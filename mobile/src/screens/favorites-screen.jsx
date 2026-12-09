@@ -1,6 +1,7 @@
+import { showAppAlert } from "../components/app-alert";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Ionicons from "@expo/vector-icons/Ionicons";
-import { Alert, FlatList, Pressable, RefreshControl, Share, StyleSheet, Text, View } from "react-native";
+import { FlatList, Pressable, RefreshControl, Share, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { apiJson, publicShareUrl } from "../api";
 import { MediaCard } from "../components/media-card";
@@ -54,7 +55,7 @@ export function FavoritesScreen({ navigation }) {
     setSelectedIds((current) => {
       if (current.includes(id)) return current.filter((selectedId) => selectedId !== id);
       if (current.length >= 10) {
-        Alert.alert("Ten tracks maximum", "Remove one track before adding another.");
+        showAppAlert("Ten tracks maximum", "Remove one track before adding another.");
         return current;
       }
       return [...current, id];
@@ -73,7 +74,7 @@ export function FavoritesScreen({ navigation }) {
       setReelUrl(publicShareUrl(data.sharePath));
       setPicking(false);
     } catch (error) {
-      Alert.alert("Could not start the reel", error.message || "Try again when the server is available.");
+      showAppAlert("Could not start the reel", error.message || "Try again when the server is available.");
     } finally {
       setRenderBusy(false);
     }
@@ -92,7 +93,7 @@ export function FavoritesScreen({ navigation }) {
       .then(() => (navigation.getParent?.() || navigation).navigate("Player"))
       .catch((error) => {
         const presentation = getPlaybackErrorPresentation(error);
-        Alert.alert(
+        showAppAlert(
           presentation.title,
           presentation.message,
           [

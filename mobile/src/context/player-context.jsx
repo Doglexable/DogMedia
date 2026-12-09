@@ -399,7 +399,7 @@ export function PlayerProvider({ accessTier = 0, children }) {
 
     const sound = createAudioPlayer({ uri: source.uri, headers: source.headers }, { updateInterval: 500 });
     sound.volume = mutedRef.current ? 0 : volumeRef.current;
-    sound.playbackRate = playbackRateRef.current;
+    sound.setPlaybackRate(playbackRateRef.current);
     sound.loop = false;
     if (soundRef.current && soundRef.current !== sound) {
       try {
@@ -418,7 +418,7 @@ export function PlayerProvider({ accessTier = 0, children }) {
       if (!status.isLoaded || Number(currentMediaRef.current?.id) !== Number(media.id)) return;
       reportProgressRef.current(status.currentTime, status.duration || media.duration || 0);
       if (status.didJustFinish) {
-        if (awaitingAutoplayRef.current !== Number(media.id)) handleEndedRef.current();
+        if (awaitingAutoplayRef.current !== Number(media.id)) handleEndedRef.current().catch(() => {});
         return;
       }
       reportPlayingRef.current(Boolean(status.playing));
@@ -507,7 +507,7 @@ export function PlayerProvider({ accessTier = 0, children }) {
     if (!Number.isFinite(nextRate) || nextRate < 0.5 || nextRate > 2) return;
     playbackRateRef.current = nextRate;
     setPlaybackRateState(nextRate);
-    if (soundRef.current) soundRef.current.playbackRate = nextRate;
+    soundRef.current?.setPlaybackRate?.(nextRate);
     videoControllerRef.current?.setPlaybackRate?.(nextRate);
   }, []);
 

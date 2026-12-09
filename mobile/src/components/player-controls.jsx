@@ -58,7 +58,7 @@ export function PlayerTransportControls({
         disabled={player.controlsLocked || !player.hasPrev}
         icon="play-skip-back"
         iconColor={transportIconColor}
-        onPress={() => player.advance("prev")}
+        onPress={() => player.advance("prev").catch(() => {})}
         size={transportIconSize}
         stopPropagation={stopPropagation}
         style={transportButtonStyle}
@@ -78,7 +78,7 @@ export function PlayerTransportControls({
         disabled={player.controlsLocked || !player.hasNext}
         icon="play-skip-forward"
         iconColor={transportIconColor}
-        onPress={() => player.advance("next")}
+        onPress={() => player.advance("next").catch(() => {})}
         size={transportIconSize}
         stopPropagation={stopPropagation}
         style={transportButtonStyle}

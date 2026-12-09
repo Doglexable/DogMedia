@@ -92,6 +92,7 @@ pub(crate) fn VideoMiniPlayer(
                         r#type: "button",
                         class: "video-mini-top-btn",
                         aria_label: "Close video player",
+                        disabled: session_unavailable,
                         title: "Close (Esc)",
                         onclick: move |e: MouseEvent| {
                             e.stop_propagation();

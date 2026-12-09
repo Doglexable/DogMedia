@@ -1,10 +1,12 @@
+import { showAppAlert } from "./app-alert";
 import { useVideoPlayer, VideoView } from "expo-video";
 import { useEventListener } from "expo";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { BottomSheetBackdrop, BottomSheetFlatList, BottomSheetModal } from "@gorhom/bottom-sheet";
 import DraggableFlatList, { ScaleDecorator } from "react-native-draggable-flatlist";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, Alert, Image, Pressable, Share, StyleSheet, Text, useWindowDimensions, View } from "react-native";
+import { Image } from "expo-image";
+import { ActivityIndicator, Pressable, Share, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
   createPlaybackSessionSource,
@@ -111,12 +113,14 @@ function getLoopIcon(loopMode) {
   return loopMode === "media" ? "repeat-outline" : "repeat";
 }
 
-function SettingsButton({ colors, darkSurface = false, onPress, remainingSeconds, styles }) {
+function SettingsButton({ colors, darkSurface = false, disabled = false, onPress, remainingSeconds, styles }) {
   const timerMinutes = Math.ceil((Number(remainingSeconds) || 0) / 60);
   return (
     <Pressable
       accessibilityLabel={timerMinutes > 0 ? `Playback settings, sleep timer ${timerMinutes} minutes remaining` : "Playback settings"}
       accessibilityRole="button"
+      accessibilityState={{ disabled }}
+      disabled={disabled}
       hitSlop={10}
       onPress={onPress}
       style={[styles.settingsButton, darkSurface && styles.settingsButtonDark]}
@@ -470,7 +474,7 @@ export function FullPlayer({ navigation }) {
       setProtectedSourceError("");
       return;
     }
-    if (player.paused && !protectedSource) {
+    if (media.mime_type?.startsWith("video/") && player.paused && !protectedSource) {
       return;
     }
     const protectedQuality = player.quality === "ori" && !media.available_qualities?.includes("ori")
@@ -585,7 +589,7 @@ export function FullPlayer({ navigation }) {
         body: JSON.stringify({ mediaIds: [Number(media.id)], expiresInDays: 1, clipStarts: [clipStart] }),
       });
       const url = publicShareUrl(data.sharePath);
-      Alert.alert(
+      showAppAlert(
         "Preparing the music clip",
         `The server is rendering a downloadable 10-second video from ${formatDuration(clipStart)}. Seek to another moment before sharing to choose a different start.`,
         [
@@ -594,7 +598,7 @@ export function FullPlayer({ navigation }) {
         ]
       );
     } catch (error) {
-      Alert.alert("Could not share music", error.message || "Try again when the server is available.");
+      showAppAlert("Could not share music", error.message || "Try again when the server is available.");
     } finally {
       setShareBusy(false);
     }
@@ -628,7 +632,7 @@ export function FullPlayer({ navigation }) {
             onPress={closePlayer}
             style={styles.visualClose}
           />
-          <SettingsButton colors={colors} darkSurface onPress={() => setSettingsOpen(true)} remainingSeconds={player.sleepTimerRemaining} styles={styles} />
+          <SettingsButton colors={colors} darkSurface disabled={player.controlsLocked} onPress={() => setSettingsOpen(true)} remainingSeconds={player.sleepTimerRemaining} styles={styles} />
         </View>
         <View style={styles.visualStage}>
           {(protectedSourceConflict || protectedSourceError || player.playbackAccessError || player.playbackConflict || player.controlsLocked) && (
@@ -641,7 +645,7 @@ export function FullPlayer({ navigation }) {
               {player.canTakeOverPlayback && (player.playbackConflict || protectedSourceConflict) && (
                 <Pressable
                   accessibilityRole="button"
-                  onPress={player.takeOverExclusiveSession}
+                  onPress={() => player.takeOverExclusiveSession().catch(() => {})}
                   style={styles.takeoverButton}
                 >
                   <Text style={styles.takeoverButtonText}>Play here</Text>
@@ -658,13 +662,13 @@ export function FullPlayer({ navigation }) {
               styles={styles}
             />
           )}
-          {isImage && protectedSource && <Image source={protectedSource} style={styles.image} resizeMode="contain" />}
+          {isImage && protectedSource && <Image cachePolicy="memory-disk" contentFit="contain" source={protectedSource} style={styles.image} />}
           {isVideo && (
             <ResumePrompt
               darkSurface
               iconColor={colors.white}
               onResume={player.applyResumePosition}
-              position={player.resumePosition}
+              position={player.controlsLocked ? null : player.resumePosition}
               style={styles.visualResumePrompt}
               styles={styles}
             />
@@ -677,7 +681,7 @@ export function FullPlayer({ navigation }) {
 
   return (
     <View style={[styles.shell, { paddingTop: insets.top + spacing.md, paddingBottom: insets.bottom + spacing.lg }]}>
-      <Image source={protectedMediaSource(thumbnailUri)} style={styles.bg} blurRadius={34} />
+      <Image cachePolicy="memory-disk" contentFit="cover" source={protectedMediaSource(thumbnailUri)} style={styles.bg} blurRadius={34} />
       <View style={styles.dim} />
       <View style={styles.header}>
         <PlayerIconButton
@@ -691,7 +695,7 @@ export function FullPlayer({ navigation }) {
           <Text numberOfLines={1} style={styles.headerPlaylist}>{getLastFolderName(media)}</Text>
         </View>
         <View style={styles.headerActions}>
-          <SettingsButton colors={colors} onPress={() => setSettingsOpen(true)} remainingSeconds={player.sleepTimerRemaining} styles={styles} />
+          <SettingsButton colors={colors} disabled={player.controlsLocked} onPress={() => setSettingsOpen(true)} remainingSeconds={player.sleepTimerRemaining} styles={styles} />
           <PlayerIconButton
             accessibilityLabel={shareBusy ? "Preparing music clip" : "Share 10 seconds from current position"}
             disabled={!offline.isConnected || shareBusy}
@@ -703,7 +707,7 @@ export function FullPlayer({ navigation }) {
       </View>
 
       <View style={styles.mediaZone}>
-        <Image source={protectedMediaSource(thumbnailUri)} style={[styles.cover, { width: coverSize, height: coverSize }]} />
+        <Image cachePolicy="memory-disk" contentFit="cover" source={protectedMediaSource(thumbnailUri)} style={[styles.cover, { width: coverSize, height: coverSize }]} />
       </View>
 
       <View style={styles.trackInfoRow}>
@@ -727,7 +731,7 @@ export function FullPlayer({ navigation }) {
         <ResumePrompt
           iconColor={colors.text}
           onResume={player.applyResumePosition}
-          position={player.resumePosition}
+          position={player.controlsLocked ? null : player.resumePosition}
           styles={styles}
         />
         <View style={styles.progressBlock}>
@@ -794,6 +798,7 @@ export function FullPlayer({ navigation }) {
           />
           <PlayerIconButton
             accessibilityLabel={muted ? "Unmute" : "Mute"}
+            disabled={player.controlsLocked}
             icon={muted ? "volume-mute" : "volume-high"}
             iconColor={colors.text}
             onPress={player.toggleMute}
@@ -811,7 +816,7 @@ export function FullPlayer({ navigation }) {
             {player.canTakeOverPlayback && (
               <Pressable
                 accessibilityRole="button"
-                onPress={player.takeOverExclusiveSession}
+                onPress={() => player.takeOverExclusiveSession().catch(() => {})}
                 style={styles.spotifyConnectFullTakeover}
               >
                 <Text style={styles.spotifyConnectFullTakeoverText}>Play here</Text>

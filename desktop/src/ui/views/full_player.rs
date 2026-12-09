@@ -342,6 +342,7 @@ pub(crate) fn FullPlayer(
                                 .unwrap_or_else(|| "Playback settings".to_owned()),
                             icon: IconName::Settings,
                             class: if snapshot.coordinator.has_sleep_timer() { "active".to_owned() } else { String::new() },
+                            disabled: session_unavailable,
                             onclick: move |_| {
                                 app.write().media_settings_open = true;
                             },
@@ -351,7 +352,7 @@ pub(crate) fn FullPlayer(
                             class: if snapshot.queue_open { "active".to_owned() } else { String::new() },
                             onclick: move |_| { let open = app.read().queue_open; app.write().queue_open = !open; }
                         }
-                        IconButton { label: "Stop playback".to_owned(), icon: IconName::Stop, onclick: move |_| stop_playback(app, engine) }
+                        IconButton { label: "Stop playback".to_owned(), icon: IconName::Stop, disabled: session_unavailable, onclick: move |_| stop_playback(app, engine) }
                     }
                     if !snapshot.subtitles.is_empty() {
                         label { class: "subtitle-select",

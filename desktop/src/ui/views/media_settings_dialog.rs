@@ -125,6 +125,7 @@ pub(crate) fn MediaSettingsDialog(
                         button {
                             r#type: "button",
                             class: if timer_remaining.is_none() { "media-settings-off active" } else { "media-settings-off" },
+                            disabled: playback.session_unavailable,
                             onclick: move |_| app.write().coordinator.set_sleep_timer(None),
                             "Turn off timer"
                         }

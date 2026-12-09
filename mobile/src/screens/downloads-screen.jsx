@@ -1,5 +1,6 @@
+import { showAppAlert } from "../components/app-alert";
 import Ionicons from "@expo/vector-icons/Ionicons";
-import { Alert, FlatList, Image, Pressable, RefreshControl, StyleSheet, Text, View } from "react-native";
+import { FlatList, Image, Pressable, RefreshControl, StyleSheet, Text, View } from "react-native";
 import { useMemo, useState } from "react";
 import { MINI_PLAYER_CLEARANCE, MiniPlayer } from "../components/mini-player";
 import { useOffline } from "../context/offline-context";
@@ -71,18 +72,18 @@ export function DownloadsScreen({ navigation }) {
   const play = (item) => {
     player.playOfflineMedia(playable, item.mediaId)
       .then(() => (navigation.getParent?.() || navigation).navigate("Player"))
-      .catch((error) => Alert.alert("Offline playback unavailable", error.message));
+      .catch((error) => showAppAlert("Offline playback unavailable", error.message));
   };
   const retry = (mediaId) => {
     const run = (cellularApproved = false) => offline.retryDownload(mediaId, { cellularApproved });
     if (offline.networkType === "cellular") {
-      Alert.alert("Use cellular data?", "This download may use a large amount of mobile data.", [
+      showAppAlert("Use cellular data?", "This download may use a large amount of mobile data.", [
         { text: "Cancel", style: "cancel" },
         { text: "Download", onPress: () => run(true) },
       ]);
     } else run();
   };
-  const confirmRemoveAll = () => Alert.alert("Remove all downloads?", "Downloaded audio and offline metadata will be removed from this device.", [
+  const confirmRemoveAll = () => showAppAlert("Remove all downloads?", "Downloaded audio and offline metadata will be removed from this device.", [
     { text: "Cancel", style: "cancel" },
     { text: "Remove all", style: "destructive", onPress: offline.removeAll },
   ]);
@@ -120,7 +121,7 @@ export function DownloadsScreen({ navigation }) {
           </View>
         )}
         ListEmptyComponent={<Text style={styles.empty}>Download audio from Home to listen without a connection.</Text>}
-        renderItem={({ item }) => <DownloadRow colors={colors} item={item} onPlay={play} onRefreshAssets={(id) => offline.retryAssets(id).catch((error) => Alert.alert("Refresh failed", error.message))} onRedownload={(id) => offline.downloadMedia(id).catch((error) => Alert.alert("Download failed", error.message))} onRemove={offline.removeDownload} styles={styles} />}
+        renderItem={({ item }) => <DownloadRow colors={colors} item={item} onPlay={play} onRefreshAssets={(id) => offline.retryAssets(id).catch((error) => showAppAlert("Refresh failed", error.message))} onRedownload={(id) => offline.downloadMedia(id).catch((error) => showAppAlert("Download failed", error.message))} onRemove={offline.removeDownload} styles={styles} />}
       />
       <MiniPlayer navigation={navigation} />
     </View>

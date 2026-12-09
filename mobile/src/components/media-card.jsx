@@ -1,6 +1,7 @@
-import { useMemo, useState } from "react";
+import { showAppAlert } from "./app-alert";
+import { memo, useMemo, useState } from "react";
 import Ionicons from "@expo/vector-icons/Ionicons";
-import { Alert, Modal, Pressable, StyleSheet, Text, View } from "react-native";
+import { Modal, Pressable, StyleSheet, Text, View } from "react-native";
 import { Image } from "expo-image";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { mediaThumbnailUrl, protectedMediaSource } from "../api";
@@ -27,7 +28,7 @@ function QueueSheetAction({ colors, icon, label, onPress, styles }) {
   );
 }
 
-export function MediaCard({
+export const MediaCard = memo(function MediaCard({
   compact = false,
   index,
   isCurrent = false,
@@ -57,7 +58,7 @@ export function MediaCard({
     if (downloaded) return offline.removeDownload(item.id);
     if (downloadActive) return offline.cancelDownload(item.id);
     if (offline.networkType === "cellular") {
-      Alert.alert("Use cellular data?", "This audio download may use a large amount of mobile data.", [
+      showAppAlert("Use cellular data?", "This audio download may use a large amount of mobile data.", [
         { text: "Cancel", style: "cancel" },
         { text: "Download", onPress: () => download(true).catch(() => {}) },
       ]);
@@ -302,7 +303,7 @@ export function MediaCard({
       </Modal>
     </>
   );
-}
+});
 
 const makeStyles = (colors, shadow) =>
   StyleSheet.create({
@@ -487,18 +488,20 @@ const makeStyles = (colors, shadow) =>
     },
     modalRoot: {
       flex: 1,
-      justifyContent: "flex-end",
+      alignItems: "center",
+      justifyContent: "center",
+      padding: spacing.md,
     },
     backdrop: {
       ...StyleSheet.absoluteFillObject,
       backgroundColor: "rgba(0,0,0,0.48)",
     },
     sheet: {
-      marginHorizontal: spacing.sm,
+      width: "100%",
+      maxWidth: 520,
       paddingTop: spacing.sm,
       paddingHorizontal: spacing.md,
-      borderTopLeftRadius: radii.xl,
-      borderTopRightRadius: radii.xl,
+      borderRadius: radii.xl,
       backgroundColor: colors.card,
       ...shadow.floating,
     },

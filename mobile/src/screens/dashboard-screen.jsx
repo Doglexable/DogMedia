@@ -1,9 +1,9 @@
+import { showAppAlert } from "../components/app-alert";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Ionicons from "@expo/vector-icons/Ionicons";
-import { Alert, FlatList, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from "react-native";
+import { FlatList, Pressable, StyleSheet, Text, TextInput, View, useWindowDimensions } from "react-native";
 import { Image } from "expo-image";
 import { apiJson, mediaThumbnailUrl, protectedMediaSource } from "../api";
-import { MediaTypePills } from "../components/media-type-pills";
 import { CategoryChips } from "../components/category-chips";
 import { MediaCard } from "../components/media-card";
 import { QuickAccessGrid } from "../components/quick-access-grid";
@@ -21,6 +21,8 @@ function getGreeting() {
   if (hour < 18) return "Good afternoon";
   return "Good evening";
 }
+
+const mediaKeyExtractor = (item) => String(item.id);
 
 function orderMediaByIds(ids = [], byId, fallbackItems, limit = 12) {
   const seen = new Set();
@@ -98,7 +100,6 @@ export function DashboardScreen({ navigation }) {
   const isCompact = windowWidth < 380;
   const styles = useMemo(() => makeStyles(colors, shadow, isCompact), [colors, shadow, isCompact]);
   const [media, setMedia] = useState([]);
-  const [mediaType, setMediaType] = useState("all");
   const [categories, setCategories] = useState([]);
   const [selectedCategory, setSelectedCategory] = useState(null);
   const [summary, setSummary] = useState(null);
@@ -163,7 +164,6 @@ export function DashboardScreen({ navigation }) {
     const params = new URLSearchParams({ limit: "50", view: "all" });
     if (selectedCategory) params.set("category_id", String(selectedCategory));
     if (debouncedSearch) params.set("q", debouncedSearch);
-    if (mediaType && mediaType !== "all") params.set("type", mediaType);
     setLoadingMore(false);
     setMediaLoading(true);
     setMedia([]);
@@ -185,7 +185,7 @@ export function DashboardScreen({ navigation }) {
           setMediaLoading(false);
         }
       });
-  }, [debouncedSearch, mediaType, selectedCategory]);
+  }, [debouncedSearch, selectedCategory]);
 
   const loadMore = useCallback(() => {
     if (!nextCursor) return;
@@ -195,7 +195,6 @@ export function DashboardScreen({ navigation }) {
     const params = new URLSearchParams({ limit: "50", view: "all", cursor: nextCursor });
     if (selectedCategory) params.set("category_id", String(selectedCategory));
     if (debouncedSearch) params.set("q", debouncedSearch);
-    if (mediaType && mediaType !== "all") params.set("type", mediaType);
     setLoadingMore(true);
     apiJson(`/api/media/browse?${params.toString()}`)
       .then((data) => {
@@ -213,14 +212,13 @@ export function DashboardScreen({ navigation }) {
         const stillPaging = gate.finishPage(ticket);
         setLoadingMore(stillPaging);
       });
-  }, [debouncedSearch, mediaType, nextCursor, selectedCategory]);
+  }, [debouncedSearch, nextCursor, selectedCategory]);
 
   const loadSummary = useCallback((signal) => {
     const params = new URLSearchParams({ view: "all" });
     if (selectedCategory) params.set("category_id", String(selectedCategory));
-    if (mediaType && mediaType !== "all") params.set("type", mediaType);
     return summaryLoaderRef.current.load(`/api/playback/dashboard?${params.toString()}`, signal);
-  }, [mediaType, selectedCategory]);
+  }, [selectedCategory]);
 
   useEffect(() => {
     const timer = setTimeout(() => setDebouncedSearch(search.trim()), 250);
@@ -258,14 +256,13 @@ export function DashboardScreen({ navigation }) {
   const featured = byId.get(Number(summary?.featuredId)) || visibleMedia[0] || null;
   const recentlyPlayedIds = summary?.rows?.find((row) => row.key === "recently-played")?.mediaIds;
   const quickAccess = orderMediaByIds(recentlyPlayedIds || summary?.quickAccessIds, byId, visibleMedia, 8);
-  const recentlyPlayed = orderMediaByIds(recentlyPlayedIds, byId, visibleMedia, 10);
 
-  const play = (item) => {
+  const play = useCallback((item) => {
     player.playMedia(item, selectedCategory)
       .then(() => (navigation.getParent?.() || navigation).navigate("Player"))
       .catch((error) => {
         const presentation = getPlaybackErrorPresentation(error);
-        Alert.alert(
+        showAppAlert(
           presentation.title,
           presentation.message,
           [{
@@ -275,9 +272,9 @@ export function DashboardScreen({ navigation }) {
           presentation.route ? { cancelable: false } : undefined
         );
       });
-  };
+  }, [navigation, player.playMedia, selectedCategory]);
 
-  const toggleLike = (item) => player.toggleLike(item).catch(() => setNotice("Could not update favorites."));
+  const toggleLike = useCallback((item) => player.toggleLike(item).catch(() => setNotice("Could not update favorites.")), [player.toggleLike]);
 
   const handleFavoriteCategory = useCallback((category) => {
     if (!category?.id) return;
@@ -299,7 +296,7 @@ export function DashboardScreen({ navigation }) {
   }, [player]);
 
   const handleCategoryLongPress = useCallback((category) => {
-    Alert.alert(
+    showAppAlert(
       category.name,
       "What would you like to do with this folder?",
       [
@@ -314,36 +311,40 @@ export function DashboardScreen({ navigation }) {
 
   const currentMediaId = player.currentMedia?.id;
   const isPaused = player.paused;
+  const renderMediaRow = useCallback(({ index, item }) => {
+    const isCurrent = Number(currentMediaId) === Number(item.id);
+    return (
+      <View style={styles.browseRowCard}>
+        <MediaCard
+          index={index + 1}
+          isCurrent={isCurrent}
+          isPaused={isCurrent && isPaused}
+          item={item}
+          layout="row"
+          liked={player.likedIds.has(Number(item.id))}
+          onPlayNext={player.playNext}
+          onPress={play}
+          onQueue={player.addToQueue}
+          onToggleLike={toggleLike}
+        />
+      </View>
+    );
+  }, [currentMediaId, isPaused, play, player.addToQueue, player.likedIds, player.playNext, styles.browseRowCard, toggleLike]);
 
   return (
     <View style={styles.screen}>
       <FlatList
         contentContainerStyle={styles.content}
         data={visibleMedia}
-        initialNumToRender={8}
-        keyExtractor={(item) => String(item.id)}
-        maxToRenderPerBatch={8}
+        initialNumToRender={6}
+        keyExtractor={mediaKeyExtractor}
+        maxToRenderPerBatch={4}
         onEndReached={loadMore}
         onEndReachedThreshold={0.6}
         showsVerticalScrollIndicator={false}
         windowSize={7}
-        renderItem={({ index, item }) => (
-          <View style={styles.browseRowCard}>
-            <MediaCard
-              compact={false}
-              index={index + 1}
-              isCurrent={Number(currentMediaId) === Number(item.id)}
-              isPaused={isPaused}
-              item={item}
-              layout="row"
-              liked={player.isLiked(item.id)}
-              onPlayNext={player.playNext}
-              onPress={play}
-              onQueue={player.addToQueue}
-              onToggleLike={toggleLike}
-            />
-          </View>
-        )}
+        updateCellsBatchingPeriod={60}
+        renderItem={renderMediaRow}
         ListHeaderComponent={
           <View style={styles.headerContainer}>
             {/* Spotify-style Header Top Group (Greeting, Search, Pills) */}
@@ -381,9 +382,6 @@ export function DashboardScreen({ navigation }) {
                 )}
               </View>
 
-              {/* Media Type Filter Pills */}
-              <MediaTypePills onChange={setMediaType} value={mediaType} />
-
               {/* Category Filter Chips */}
               {displayCategories.length > 0 && (
                 <CategoryChips
@@ -414,34 +412,6 @@ export function DashboardScreen({ navigation }) {
                   items={quickAccess}
                   onPlay={play}
                 />
-              </View>
-            )}
-
-            {/* Recently Played Horizontal Carousel */}
-            {!debouncedSearch && recentlyPlayed.length > 0 && (
-              <View style={styles.section}>
-                <Text style={styles.sectionTitle}>Recently played</Text>
-                <ScrollView
-                  contentContainerStyle={styles.horizontalCarousel}
-                  horizontal
-                  showsHorizontalScrollIndicator={false}
-                  style={styles.carouselScrollView}
-                >
-                  {recentlyPlayed.map((item) => (
-                    <MediaCard
-                      compact
-                      isCurrent={Number(currentMediaId) === Number(item.id)}
-                      isPaused={isPaused}
-                      key={`recent-${item.id}`}
-                      item={item}
-                      liked={player.isLiked(item.id)}
-                      onPlayNext={player.playNext}
-                      onPress={play}
-                      onQueue={player.addToQueue}
-                      onToggleLike={toggleLike}
-                    />
-                  ))}
-                </ScrollView>
               </View>
             )}
 
@@ -501,9 +471,7 @@ export function DashboardScreen({ navigation }) {
             <View style={styles.emptyContainer}>
               <Ionicons color={colors.subtle} name="folder-open-outline" size={44} />
               <Text style={styles.emptyTitle}>
-                {mediaType !== "all"
-                  ? `No ${mediaType === "audio" ? "music" : mediaType} items found.`
-                  : "No media yet in this category."}
+                No media yet in this category.
               </Text>
             </View>
           )
@@ -605,14 +573,6 @@ const makeStyles = (colors, shadow, isCompact) =>
       fontSize: 19,
       fontWeight: "900",
       letterSpacing: -0.2,
-    },
-    carouselScrollView: {
-      marginHorizontal: -spacing.lg,
-    },
-    horizontalCarousel: {
-      gap: spacing.md,
-      paddingHorizontal: spacing.lg,
-      paddingVertical: spacing.xs,
     },
     featured: {
       flexDirection: "row",

@@ -40,17 +40,17 @@ function LoopIcon({ mode }) {
   );
 }
 
-export const ShuffleButton = memo(function ShuffleButton({ active, onClick }) {
+export const ShuffleButton = memo(function ShuffleButton({ active, disabled = false, onClick }) {
   return (
-    <button type="button" className={`player-ghost-button ${active ? "text-[var(--primary)]" : "text-muted"}`} aria-label="Shuffle" aria-pressed={active} onClick={onClick} title="Shuffle">
+    <button type="button" className={`player-ghost-button ${active ? "text-[var(--primary)]" : "text-muted"}`} aria-label="Shuffle" aria-pressed={active} disabled={disabled} onClick={onClick} title="Shuffle">
       <FontAwesomeIcon icon={faShuffle} />
     </button>
   );
 });
 
-export const LoopButton = memo(function LoopButton({ mode, onClick }) {
+export const LoopButton = memo(function LoopButton({ mode, disabled = false, onClick }) {
   return (
-    <button type="button" className={`player-ghost-button ${mode !== "none" ? "text-[var(--primary)]" : "text-muted"}`} aria-label={getLoopButtonTitle(mode)} aria-pressed={mode !== "none"} onClick={onClick} title={getLoopButtonTitle(mode)}>
+    <button type="button" className={`player-ghost-button ${mode !== "none" ? "text-[var(--primary)]" : "text-muted"}`} aria-label={getLoopButtonTitle(mode)} aria-pressed={mode !== "none"} disabled={disabled} onClick={onClick} title={getLoopButtonTitle(mode)}>
       <LoopIcon mode={mode} />
     </button>
   );

@@ -1,4 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
+import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
+import { faCircleHalfStroke } from "@fortawesome/free-solid-svg-icons/faCircleHalfStroke";
+import { faMoon } from "@fortawesome/free-solid-svg-icons/faMoon";
+import { faSun } from "@fortawesome/free-solid-svg-icons/faSun";
 import { runThemeViewTransition } from "../utils/view-transitions";
 
 const THEME_MODES = ["system", "light", "dark"];
@@ -55,9 +59,11 @@ export function ThemeToggle({ style, className }) {
       className={className}
       style={style}
       onClick={toggle}
+      aria-label={`Theme: ${mode}. Switch theme`}
       title={`Theme: ${mode}`}
     >
-      Theme: {mode[0].toUpperCase() + mode.slice(1)}
+      <FontAwesomeIcon icon={mode === "light" ? faSun : mode === "dark" ? faMoon : faCircleHalfStroke} aria-hidden="true" />
+      <span>Theme: {mode[0].toUpperCase() + mode.slice(1)}</span>
     </button>
   );
 }

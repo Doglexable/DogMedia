@@ -144,6 +144,7 @@ pub(crate) fn PlayerBar(app: Signal<NativeApp>, engine: Signal<Option<PlaybackEn
                         .unwrap_or_else(|| "Playback settings".to_owned()),
                     icon: IconName::Settings,
                     class: if snapshot.coordinator.has_sleep_timer() { "active".to_owned() } else { String::new() },
+                    disabled: session_unavailable,
                     onclick: move |_| {
                         app.write().media_settings_open = true;
                     },
@@ -155,7 +156,7 @@ pub(crate) fn PlayerBar(app: Signal<NativeApp>, engine: Signal<Option<PlaybackEn
                     onclick: move |_| { let open = app.read().queue_open; app.write().queue_open = !open; }
                 }
                 IconButton { label: "Open full player".to_owned(), icon: IconName::Expand, onclick: move |_| app.write().player_expanded = true }
-                IconButton { label: "Stop playback".to_owned(), icon: IconName::Stop, class: "stop-btn".to_owned(), onclick: move |_| stop_playback(app, engine) }
+                IconButton { label: "Stop playback".to_owned(), icon: IconName::Stop, class: "stop-btn".to_owned(), disabled: session_unavailable, onclick: move |_| stop_playback(app, engine) }
             }
             if session_unavailable {
                 SessionConflictCard {
@@ -276,6 +277,7 @@ pub(crate) fn VolumePopover(
     engine: Signal<Option<PlaybackEngine>>,
 ) -> Element {
     let vol = app.read().settings.volume.get();
+    let session_unavailable = app.read().coordinator.snapshot().session_unavailable;
     let vol_percent = (vol * 100.0).round() as i32;
     let is_muted = vol <= 0.0;
     let vol_icon = if is_muted {
@@ -294,6 +296,7 @@ pub(crate) fn VolumePopover(
     rsx! {
         Popover {
             PopoverTrigger {
+                disabled: session_unavailable,
                 class: if is_muted { "player-volume-button player-volume-control--muted" } else { "player-volume-button" },
                 aria_label: vol_label.clone(),
                 ondoubleclick: move |_| toggle_mute(app, engine),
@@ -308,12 +311,14 @@ pub(crate) fn VolumePopover(
                         class: "player-volume-popover-mute",
                         title: if is_muted { "Unmute" } else { "Mute" },
                         aria_label: if is_muted { "Unmute" } else { "Mute" },
+                        disabled: session_unavailable,
                         onclick: move |_| toggle_mute(app, engine),
                         Icon { name: vol_icon }
                     }
                     VolumeSlider {
                         class: "player-volume-range",
                         value: vol,
+                        disabled: session_unavailable,
                         onchange: move |value| set_volume(app, engine, value),
                     }
                     span { class: "player-volume-percent-label", "{vol_percent}%" }

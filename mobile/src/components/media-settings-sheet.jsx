@@ -54,7 +54,7 @@ export function MediaSettingsSheet({ visible, onClose, player }) {
   const visibleQualities = QUALITY_OPTIONS.filter((option) => available.includes(option.value));
 
   return (
-    <Modal animationType="slide" onRequestClose={onClose} statusBarTranslucent transparent visible={visible}>
+    <Modal animationType="fade" onRequestClose={onClose} statusBarTranslucent transparent visible={visible}>
       <View style={styles.overlay}>
         <Pressable accessibilityLabel="Close playback settings" onPress={onClose} style={styles.backdrop} />
         <View accessibilityViewIsModal style={styles.sheet}>
@@ -94,7 +94,8 @@ export function MediaSettingsSheet({ visible, onClose, player }) {
                     accessibilityRole="button"
                     accessibilityState={{ selected: player.quality === option.value }}
                     key={option.value}
-                    onPress={() => player.changeQuality(option.value)}
+                    disabled={player.controlsLocked}
+                    onPress={() => player.changeQuality(option.value).catch(() => {})}
                     style={[styles.option, player.quality === option.value && styles.optionActive]}
                   >
                     <View style={styles.optionCopy}>
@@ -121,6 +122,7 @@ export function MediaSettingsSheet({ visible, onClose, player }) {
                       accessibilityRole="button"
                       accessibilityState={{ selected: player.playbackRate === rate }}
                       key={rate}
+                      disabled={player.controlsLocked}
                       onPress={() => player.setPlaybackRate(rate)}
                       style={[styles.pill, player.playbackRate === rate && styles.pillActive]}
                     >
@@ -146,6 +148,7 @@ export function MediaSettingsSheet({ visible, onClose, player }) {
                       accessibilityLabel={`Set sleep timer for ${minutes} minutes`}
                       accessibilityRole="button"
                       key={minutes}
+                      disabled={player.controlsLocked}
                       onPress={() => player.setSleepTimer(minutes)}
                       style={styles.pill}
                     >
@@ -153,7 +156,7 @@ export function MediaSettingsSheet({ visible, onClose, player }) {
                     </Pressable>
                   ))}
                 </View>
-                <Pressable accessibilityLabel="Turn off sleep timer" accessibilityRole="button" onPress={() => player.setSleepTimer(0)} style={styles.clearButton}>
+                <Pressable accessibilityLabel="Turn off sleep timer" accessibilityRole="button" disabled={player.controlsLocked} onPress={() => player.setSleepTimer(0)} style={styles.clearButton}>
                   <Text style={styles.clearText}>Turn off timer</Text>
                 </Pressable>
               </View>
@@ -168,9 +171,9 @@ export function MediaSettingsSheet({ visible, onClose, player }) {
 export default MediaSettingsSheet;
 
 const makeStyles = (colors) => StyleSheet.create({
-  overlay: { flex: 1, justifyContent: "flex-end", backgroundColor: alpha(colors.black, 0.64) },
+  overlay: { flex: 1, alignItems: "center", justifyContent: "center", padding: spacing.md, backgroundColor: alpha(colors.black, 0.64) },
   backdrop: { position: "absolute", top: 0, right: 0, bottom: 0, left: 0 },
-  sheet: { backgroundColor: colors.surface, borderTopLeftRadius: radii.lg, borderTopRightRadius: radii.lg, paddingHorizontal: spacing.lg, paddingTop: spacing.sm, paddingBottom: spacing.xl, maxHeight: "82%" },
+  sheet: { width: "100%", maxWidth: 520, backgroundColor: colors.surface, borderRadius: radii.lg, paddingHorizontal: spacing.lg, paddingTop: spacing.sm, paddingBottom: spacing.xl, maxHeight: "82%" },
   handle: { width: 38, height: 4, borderRadius: 2, backgroundColor: colors.cardBorderStrong, alignSelf: "center", marginBottom: spacing.lg },
   header: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: spacing.lg },
   kicker: { color: colors.primary, fontSize: 10, fontWeight: "800", letterSpacing: 1.2 },

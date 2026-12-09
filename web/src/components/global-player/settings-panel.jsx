@@ -49,6 +49,7 @@ const TABS = [
  *     sleepTimerRemaining, sleepTimerMode, hasPlaylist, onSetSleepTimer
  */
 export function SettingsControl({
+  disabled = false,
   variant = "video-ctrl",
   showSpeed = true,
   // quality
@@ -69,6 +70,8 @@ export function SettingsControl({
   const [activeTab, setActiveTab] = useState("quality");
   const containerRef = useRef(null);
   const panelRef = useRef(null);
+
+  useEffect(() => { if (disabled) setOpen(false); }, [disabled]);
 
   // Clamp panel within viewport boundaries to prevent left/right screen overflow
   useEffect(() => {
@@ -146,6 +149,7 @@ export function SettingsControl({
         type="button"
         className={buttonClass}
         aria-label="Settings"
+        disabled={disabled}
         aria-expanded={open}
         aria-haspopup="dialog"
         title="Settings"
