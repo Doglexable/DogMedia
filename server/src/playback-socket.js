@@ -1,7 +1,7 @@
 import { consumeSocketTicket, getExclusiveLease, readPlaybackSession, refreshExclusiveLease } from "./playback-session.js";
 import { authorizeExclusiveReport, publicHolderWithPlayback, writeActivePlayback } from "./playback-live-state.js";
 import { isUserSessionValid } from "./plugins/auth.js";
-import { listNowPlayingSessions, PAUSE_MAX_IDLE_MS } from "./playback-now-playing.js";
+import { listNowPlayingSessions, PAUSE_MAX_IDLE_MS, visibleNowPlayingSessions } from "./playback-now-playing.js";
 import { readResumePosition, saveResumePosition } from "./playback-resume.js";
 
 export const SOCKET_MAX_BYTES = 8192;
@@ -132,8 +132,12 @@ export function createPlaybackSocketHub(fastify, {
   const sendNowPlaying = async (recipients, currentRevision = revision) => {
     if (recipients.length === 0) return;
     const sessions = await listNowPlayingSessions(fastify);
-    const payload = { type: "now-playing.state", version: VERSION, revision: currentRevision, sessions };
-    for (const entry of recipients) send(entry, payload);
+    for (const entry of recipients) {
+      send(entry, {
+        type: "now-playing.state", version: VERSION, revision: currentRevision,
+        sessions: visibleNowPlayingSessions(sessions, entry.identity.clientIp, entry.identity.viewerId),
+      });
+    }
     await scheduleNowPlayingExpiry(sessions);
   };
 

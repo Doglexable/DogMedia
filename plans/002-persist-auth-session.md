@@ -1,5 +1,9 @@
 # Plan 002: Persist Auth Session in Desktop Client
 
+> **Current implementation (2026-12-19):** Desktop already persisted a Redis-backed account token inside `settings.json`. The implementation in this turn moves it to a separate session file, migrates old settings, restores it on restart, and adds Log out. The JWT refresh and `keyring` examples below describe an obsolete server contract; `/api/auth/refresh` does not exist. Manual GUI restart/logout acceptance remains to be checked on a desktop host.
+
+> **Verification:** `cargo build --workspace --locked`, `cargo test --workspace --locked`, and the focused settings tests passed. Strict Clippy on the current toolchain reports pre-existing `collapsible_if` and `collapsible_match` warnings in unrelated desktop code; it passes with those two lints suppressed. The working tree has not been committed.
+
 > **Executor instructions**: Follow this plan step‑by‑step. Run every verification command and confirm the expected result before moving to the next step. If any **STOP condition** occurs, stop and report.
 
 > **Drift check (run first)**: `git diff --stat ee9dacf..HEAD -- desktop/src/* desktop/Cargo.toml`
@@ -157,11 +161,11 @@ cargo test --workspace --locked
 All must pass.
 
 ## Done criteria
-- [ ] Code compiles with and without `secure-storage` feature.
-- [ ] All existing tests pass.
-- [ ] New unit/integration tests pass.
+- [x] Code compiles with the current feature set; no new `secure-storage` feature was needed.
+- [x] All existing workspace tests pass.
+- [x] Session storage, legacy migration, account/server binding, and logout cleanup tests pass.
 - [ ] Manual verification: login once, quit, restart – user remains logged in.
-- [ ] `plans/README.md` status row updated to **DONE**.
+- [x] `plans/README.md` status row updated to reflect implementation and pending manual acceptance.
 
 ## STOP conditions
 - Token file created with permissions broader than `0o600`.

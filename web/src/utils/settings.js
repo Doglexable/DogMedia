@@ -28,6 +28,9 @@ export function getAppSetting(key) {
   }
   const val = window.localStorage.getItem(key);
   if (val === null) {
+    if (key === SETTINGS_KEYS.HIGH_QUALITY) {
+      return window.localStorage.getItem("pfs:media-quality") !== "med";
+    }
     return DEFAULT_SETTINGS[key] ?? true;
   }
   return val === "true";

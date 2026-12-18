@@ -3,6 +3,7 @@ import { api, mediaThumbnailUrl } from "../../api";
 import { summarizeEncodingStatus } from "../../pages/admin-import-utils";
 import { replaceMediaFilesInChunks } from "./MediaUploadWorkspace";
 import LyricsEditorModal from "./LyricsEditorModal";
+import { useModalScrollLock } from "../../utils/modal-scroll-lock";
 
 const styles = {
   overlay: {
@@ -24,7 +25,7 @@ const styles = {
     border: "1px solid var(--card-border)",
     boxShadow: "var(--modal-shadow)",
     overflow: "hidden",
-    maxHeight: "92vh",
+    maxHeight: "calc(100dvh - 36px)",
     display: "flex",
     flexDirection: "column",
   },
@@ -52,7 +53,7 @@ const styles = {
     fontSize: 13,
     fontFamily: "inherit",
   },
-  body: { padding: 18, overflowY: "auto", flex: "1 1 auto", minHeight: 0 },
+  body: { padding: 18, overflowY: "auto", overscrollBehavior: "contain", flex: "1 1 auto", minHeight: 0 },
   footer: {
     display: "flex",
     alignItems: "center",
@@ -226,6 +227,7 @@ export default function MediaMetadataEditorModal({
   onSave,
   onOpenUploadQueue,
 }) {
+  useModalScrollLock(isOpen);
   const [mediaData, setMediaData] = useState(media);
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");

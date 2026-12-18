@@ -92,6 +92,16 @@ describe("protected playback", () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
+  it("reports the rendition actually served by the server", async () => {
+    const onReady = vi.fn();
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("x", {
+      status: 206,
+      headers: { "X-Media-Quality": "med" },
+    })));
+    await preparePlaybackStream(session, { onReady });
+    expect(onReady).toHaveBeenCalledWith("med");
+  });
+
   it("does not accept another 2xx response as media", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(null, { status: 204 })));
     await expect(preparePlaybackStream(session)).rejects.toThrow("Playback rendition is unavailable");

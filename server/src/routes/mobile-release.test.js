@@ -1,10 +1,12 @@
 import Fastify from "fastify";
 import multipart from "@fastify/multipart";
-import { mkdtemp, rm } from "fs/promises";
+import { mkdtemp, rm, stat, utimes } from "fs/promises";
 import { tmpdir } from "os";
 import { join } from "path";
+import { Readable } from "stream";
 import { afterEach, describe, expect, it } from "vitest";
 import mobileReleaseRoutes from "./mobile-release.js";
+import { hasActiveUpload } from "../upload-cleanup.js";
 
 const tempDirs = [];
 
@@ -123,6 +125,62 @@ describe("mobile release routes", () => {
     });
     expect(chunkRes.statusCode).toBe(400);
     expect(JSON.parse(chunkRes.body).error).toBe("Invalid upload chunk");
+    await app.close();
+  });
+
+  it("refreshes the staging directory timestamp when an existing chunk is uploaded again", async () => {
+    const app = await buildApp();
+    const init = await app.inject({
+      method: "POST",
+      url: "/api/mobile-release/uploads",
+      payload: { version: "1.0.0", filename: "release.apk", size: 6 },
+    });
+    const { uploadId } = init.json();
+    const chunk = multipartChunk(0, Buffer.from([0x50, 0x4b, 0x03, 0x04, 0x44, 0x4d]));
+    const url = `/api/mobile-release/uploads/${uploadId}/chunks`;
+    expect((await app.inject({ method: "POST", url, ...chunk })).statusCode).toBe(200);
+
+    const uploadDir = join(tempDirs.at(-1), "mobile-release", "uploads", uploadId);
+    const staleTime = new Date("2025-01-01T00:00:00Z");
+    await utimes(uploadDir, staleTime, staleTime);
+    expect((await app.inject({ method: "POST", url, ...chunk })).statusCode).toBe(200);
+    expect((await stat(uploadDir)).mtimeMs).toBeGreaterThan(staleTime.getTime());
+    await app.close();
+  });
+
+  it("marks a chunk upload active while its multipart stream is still being written", async () => {
+    const app = await buildApp();
+    const init = await app.inject({
+      method: "POST",
+      url: "/api/mobile-release/uploads",
+      payload: { version: "1.0.0", filename: "release.apk", size: 4 },
+    });
+    const { uploadId } = init.json();
+    const chunk = multipartChunk(0, Buffer.from("WAIT"));
+    const fileOffset = chunk.payload.indexOf(Buffer.from("WAIT"));
+    let releaseStream;
+    const waitForStream = new Promise((resolve) => { releaseStream = resolve; });
+    const payload = Readable.from((async function* () {
+      yield chunk.payload.subarray(0, fileOffset);
+      await waitForStream;
+      yield chunk.payload.subarray(fileOffset);
+    })());
+    const uploading = app.inject({
+      method: "POST",
+      url: `/api/mobile-release/uploads/${uploadId}/chunks`,
+      headers: chunk.headers,
+      payload,
+    });
+    try {
+      for (let attempt = 0; attempt < 50 && !hasActiveUpload(uploadId); attempt += 1) {
+        await new Promise((resolve) => setTimeout(resolve, 10));
+      }
+      expect(hasActiveUpload(uploadId)).toBe(true);
+    } finally {
+      releaseStream();
+    }
+    expect((await uploading).statusCode).toBe(200);
+    expect(hasActiveUpload(uploadId)).toBe(false);
     await app.close();
   });
 });

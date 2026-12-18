@@ -16,7 +16,7 @@ import {
 } from "../playback-session.js";
 import { activePlaybackIdentity, authorizeExclusiveReport as authorizeLiveReport, publicHolderWithPlayback as liveHolderWithPlayback, reportIdentity, writeActivePlayback } from "../playback-live-state.js";
 import { isAllowedSocketOrigin } from "../playback-socket.js";
-import { hydrateSessionTitles, isSessionPauseExpired, listNowPlayingSessions } from "../playback-now-playing.js";
+import { hydrateSessionTitles, isSessionPauseExpired, listNowPlayingSessions, visibleNowPlayingSessions } from "../playback-now-playing.js";
 import { readResumePosition, RESUME_TTL_SECONDS, saveResumePosition } from "../playback-resume.js";
 import { ACCESSIBLE_CATEGORY_TREE_SQL } from "../category-access.js";
 
@@ -715,7 +715,8 @@ export default async function (fastify) {
     if (request.accessTier < 100) {
       return [];
     }
-    return listNowPlayingSessions(fastify);
+    const sessions = await listNowPlayingSessions(fastify);
+    return visibleNowPlayingSessions(sessions, request.clientIp || request.ip, readViewerId(request));
   });
 
   fastify.get("/wrapped", async (request) => {

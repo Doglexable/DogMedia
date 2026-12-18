@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef } from "react";
 import { createPortal } from "react-dom";
+import { useModalScrollLock } from "../utils/modal-scroll-lock";
 import "./confirmation-dialog.css";
 
 export function ConfirmationDialog({ confirmation, onCancel, onConfirm }) {
@@ -11,13 +12,12 @@ export function ConfirmationDialog({ confirmation, onCancel, onConfirm }) {
   const cancelHandler = useRef(onCancel);
   cancelHandler.current = onCancel;
   const isOpen = Boolean(confirmation);
+  useModalScrollLock(isOpen);
   const returnFocusId = confirmation?.returnFocusId;
 
   useEffect(() => {
     if (!isOpen) return undefined;
     const previousFocus = document.activeElement;
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
     cancelRef.current?.focus();
     const handleKeyDown = (event) => {
       if (event.key === "Escape") {
@@ -44,7 +44,6 @@ export function ConfirmationDialog({ confirmation, onCancel, onConfirm }) {
     document.addEventListener("keydown", handleKeyDown, true);
     return () => {
       document.removeEventListener("keydown", handleKeyDown, true);
-      document.body.style.overflow = previousOverflow;
       if (returnFocusId) document.getElementById(returnFocusId)?.focus();
       else if (previousFocus?.isConnected) previousFocus.focus();
     };

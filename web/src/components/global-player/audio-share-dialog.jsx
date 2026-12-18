@@ -9,6 +9,7 @@ import { faQuoteRight } from "@fortawesome/free-solid-svg-icons/faQuoteRight";
 import { faShareNodes } from "@fortawesome/free-solid-svg-icons/faShareNodes";
 import { faXmark } from "@fortawesome/free-solid-svg-icons/faXmark";
 import { api } from "../../api";
+import { useModalScrollLock } from "../../utils/modal-scroll-lock";
 import {
   ACTIVE_STATUSES,
   absoluteShareUrl,
@@ -73,6 +74,7 @@ export function AudioShareDialog({
   lyricsLoading = false,
   onClose,
 }) {
+  useModalScrollLock();
   const mediaId = Number(currentMedia?.id);
   const trackDuration = Number(duration || currentMedia?.duration || 0);
   const maxClipStart = Math.max(0, trackDuration - 10);
@@ -364,16 +366,13 @@ export function AudioShareDialog({
     }
   }, [metadata.title, onClose, paletteLoading, selectedBackground, selectedLyrics.length, sharingImage]);
 
-  // ── Keyboard & Body Overflow Trap ──
+  // ── Keyboard shortcut ──
   useEffect(() => {
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
     const onKeyDown = (event) => {
       if (event.key === "Escape" && !sharingImage && !clipBusy) onClose();
     };
     window.addEventListener("keydown", onKeyDown);
     return () => {
-      document.body.style.overflow = previousOverflow;
       window.removeEventListener("keydown", onKeyDown);
     };
   }, [clipBusy, onClose, sharingImage]);

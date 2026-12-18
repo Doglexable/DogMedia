@@ -6,7 +6,9 @@ const { createPlaybackSessionSource, releasePlaybackLease } = vi.hoisted(() => (
 }));
 
 vi.mock("../api", () => ({ createPlaybackSessionSource, releasePlaybackLease }));
+vi.mock("./app-alert", () => ({ showAppAlert: vi.fn() }));
 vi.mock("expo-video", () => ({ useVideoPlayer: vi.fn(), VideoView: vi.fn() }));
+vi.mock("expo-image", () => ({ Image: vi.fn() }));
 vi.mock("expo", () => ({ useEventListener: vi.fn() }));
 vi.mock("@expo/vector-icons/Ionicons", () => ({ default: vi.fn() }));
 vi.mock("@gorhom/bottom-sheet", () => ({ BottomSheetBackdrop: vi.fn(), BottomSheetFlatList: vi.fn(), BottomSheetModal: vi.fn() }));

@@ -27,11 +27,21 @@ describe("media quality selection", () => {
 
 describe("encoding decisions", () => {
   it.each([
-    [95_999, false],
-    [96_000, false],
+    [95_999, true],
+    [96_000, true],
     [96_001, true],
-  ])("creates low audio only above its bitrate ceiling (%i)", (bitrate, expected) => {
+  ])("keeps a playable low audio rendition at source bitrate %i", (bitrate, expected) => {
     expect(shouldCreateVariant("audio", { bitrate }, ENCODING_PRESETS.audio.low)).toBe(expected);
+  });
+
+  it("creates a low audio rendition when source bitrate is unknown", () => {
+    expect(shouldCreateVariant("audio", { bitrate: 0 }, ENCODING_PRESETS.audio.low)).toBe(true);
+    expect(shouldCreateVariant("audio", { bitrate: 0 }, ENCODING_PRESETS.audio.high)).toBe(false);
+  });
+
+  it("allows an audio tier at the source bitrate without increasing bitrate", () => {
+    expect(shouldCreateVariant("audio", { audioBitrate: 160_000 }, ENCODING_PRESETS.audio.med)).toBe(true);
+    expect(shouldCreateVariant("audio", { audioBitrate: 160_000 }, ENCODING_PRESETS.audio.high)).toBe(false);
   });
 
   it.each([

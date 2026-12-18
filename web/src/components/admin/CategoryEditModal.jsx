@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { api } from "../../api";
+import { useModalScrollLock } from "../../utils/modal-scroll-lock";
 
 const modalStyles = {
   overlay: {
@@ -21,7 +22,7 @@ const modalStyles = {
     border: "1px solid var(--card-border)",
     boxShadow: "var(--modal-shadow)",
     overflow: "hidden",
-    maxHeight: "92vh",
+    maxHeight: "calc(100dvh - 36px)",
     display: "flex",
     flexDirection: "column",
   },
@@ -49,7 +50,7 @@ const modalStyles = {
     fontSize: 13,
     fontFamily: "inherit",
   },
-  body: { padding: 18, overflowY: "auto", flex: "1 1 auto", minHeight: 0 },
+  body: { padding: 18, overflowY: "auto", overscrollBehavior: "contain", flex: "1 1 auto", minHeight: 0 },
   footer: {
     padding: "14px 20px",
     borderTop: "1px solid var(--card-border)",
@@ -162,6 +163,7 @@ const modalStyles = {
 };
 
 export default function CategoryEditModal({ isOpen, category = null, categories = [], onClose, onSave }) {
+  useModalScrollLock(isOpen);
   const isEditing = Boolean(category && category.id && !category.isChild && !category.isNew);
 
   const [name, setName] = useState("");

@@ -26,6 +26,7 @@ import { playerStyles as styles } from "./player-styles";
 import { artworkShadowStyle, formatDuration, getLoopButtonTitle, getMediaFolderName, isEditableTarget } from "./player-utils";
 import { mediaViewTransitionName, runViewTransition } from "../../utils/view-transitions";
 import { api } from "../../api";
+import { useModalScrollLock } from "../../utils/modal-scroll-lock";
 
 const PLAYER_LYRICS_VISIBLE_KEY = "pfs:player-lyrics-visible";
 
@@ -73,6 +74,7 @@ export function FullPlayer({
   lyrics, lyricsLoading,
   conflict, controlsLocked = false, canTakeOver = false, onTakeOver,
 }) {
+  useModalScrollLock();
   const [displayedArtworkSrc, setDisplayedArtworkSrc] = useState(thumbSrc);
   const [isArtworkLoaded, setIsArtworkLoaded] = useState(Boolean(thumbSrc) && !thumbFailed);
   const [shadowPalette, setShadowPalette] = useState(null);
@@ -235,12 +237,9 @@ export function FullPlayer({
   }, [thumbSrc, thumbFailed]);
 
   useEffect(() => {
-    const previousOverflow = document.body.style.overflow;
     document.body.classList.add("player-expanded");
-    document.body.style.overflow = "hidden";
     return () => {
       document.body.classList.remove("player-expanded");
-      document.body.style.overflow = previousOverflow;
     };
   }, []);
 

@@ -595,7 +595,7 @@ function GlobalSidebar({ access, categories, categoriesLoading }) {
               <FontAwesomeIcon icon={faGear} />
               <span>Settings</span>
             </button>
-            <ThemeToggle className="global-sidebar-theme-btn" />
+            <ThemeToggle className="global-sidebar-theme-btn" showPrefix={false} />
           </div>
           <div className="global-sidebar-version" title={`Dogmedia Web ${APP_VERSION_LABEL}`}>
             <span>Web Client</span>

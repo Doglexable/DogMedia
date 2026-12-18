@@ -2273,7 +2273,9 @@ body.player-expanded .global-app-content {
 .music-share-dialog {
   position: relative;
   width: min(520px, 100%);
-  overflow: hidden;
+  max-height: calc(100dvh - 40px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
   border: 1px solid color-mix(in srgb, var(--primary) 24%, var(--card-border));
   border-radius: 22px;
   background: color-mix(in srgb, var(--modal-bg) 94%, var(--primary) 6%);
@@ -5958,6 +5960,7 @@ body {
   max-height: min(900px, calc(100dvh - 48px));
   flex-direction: column;
   overflow: hidden;
+  overscroll-behavior: contain;
   border: 1px solid color-mix(in srgb, var(--card-border) 84%, transparent);
   border-radius: 26px;
   background: color-mix(in srgb, var(--bg) 94%, #15182a);
@@ -6082,6 +6085,7 @@ body {
   align-content: start;
   gap: 5px;
   overflow-y: auto;
+  overscroll-behavior: contain;
   padding-right: 8px;
 }
 .lyrics-share-picker-line {
@@ -6720,6 +6724,9 @@ body {
 }
 .sleep-timer-complete-dialog {
   width: min(390px, 100%);
+  max-height: calc(100dvh - 40px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
   padding: 28px;
   border: 1px solid color-mix(in srgb, var(--card-border) 78%, transparent);
   border-radius: 24px;
@@ -7245,7 +7252,7 @@ a {
   border: 1px solid var(--card-border);
   box-shadow: var(--modal-shadow);
   overflow: hidden;
-  max-height: 92vh;
+  max-height: min(92dvh, calc(100dvh - 36px));
   display: flex;
   flex-direction: column;
 }
@@ -7260,6 +7267,7 @@ a {
 .admin-modal-body {
   padding: 18px;
   overflow-y: auto;
+  overscroll-behavior: contain;
   flex: 1 1 auto;
   min-height: 0;
 }
@@ -7879,24 +7887,26 @@ a {
   }
 }
 
-/* Favorite reel: a compact ten-slot mixtape editor and its public screening room. */
-.favorite-reel-callout {
+/* Favorites actions sit with the collection instead of advertising over it. */
+.favorites-actions {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 18px;
-  padding: 16px 18px;
-  border: 1px solid color-mix(in srgb, var(--primary) 34%, var(--card-border));
-  border-radius: 12px;
-  background: linear-gradient(105deg, color-mix(in srgb, var(--primary) 13%, var(--card-bg)), var(--card-bg) 58%);
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 14px 0 18px;
+  border-bottom: 1px solid var(--card-border);
 }
-.favorite-reel-callout div { display: grid; gap: 4px; }
-.favorite-reel-callout span { color: var(--primary); font-size: 10px; font-weight: 900; letter-spacing: .16em; text-transform: uppercase; }
-.favorite-reel-callout strong { font-size: 14px; }
-.favorite-reel-callout button {
-  display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 15px;
-  border: 0; border-radius: 9px; background: var(--primary); color: white; font-weight: 850; cursor: pointer;
+.favorites-actions button {
+  display: inline-flex; align-items: center; justify-content: center; gap: 9px;
+  min-height: 38px; padding: 0 13px; border-radius: 8px;
+  font-size: 12px; font-weight: 700; cursor: pointer;
+  transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease;
 }
+.favorites-actions__reel { border: 1px solid var(--card-border); background: transparent; color: var(--muted); }
+.favorites-actions__reel:hover { border-color: var(--text); color: var(--text); }
+.favorites-actions__share { border: 1px solid color-mix(in srgb, var(--primary) 34%, var(--card-border)); background: color-mix(in srgb, var(--primary) 9%, var(--card-bg)); color: var(--primary); }
+.favorites-actions__share:hover { border-color: var(--primary); background: color-mix(in srgb, var(--primary) 15%, var(--card-bg)); }
+.favorites-actions button:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
 .music-reel-dialog { width: min(760px, 100%); max-height: min(820px, calc(100dvh - 36px)); overflow: hidden; }
 .music-reel-stage { display: grid; grid-template-columns: 168px 1fr; align-items: center; gap: 22px; padding: 22px 24px; border-bottom: 1px solid var(--card-border); }
 .music-reel-frame {
@@ -7916,6 +7926,7 @@ a {
 .music-reel-counter strong { font-size: 22px; font-variant-numeric: tabular-nums; }
 .music-reel-counter span { color: var(--muted); font-size: 12px; }
 .music-reel-track-list { display: grid; gap: 6px; max-height: 310px; margin: 0; padding: 0 4px 0 0; overflow-y: auto; list-style: none; }
+.music-reel-track-list, .music-clip-lyrics, .music-reel-dialog { overscroll-behavior: contain; }
 .music-reel-track-list button { width: 100%; display: grid; grid-template-columns: 32px minmax(0,1fr) auto; align-items: center; gap: 11px; padding: 9px 11px; border: 1px solid var(--card-border); border-radius: 8px; background: color-mix(in srgb, var(--card-bg) 88%, var(--bg)); color: var(--text); text-align: left; cursor: pointer; }
 .music-reel-track-list button:hover { border-color: color-mix(in srgb, var(--primary) 48%, var(--card-border)); }
 .music-reel-track-list button.is-selected { border-color: var(--primary); background: color-mix(in srgb, var(--primary) 12%, var(--card-bg)); }
@@ -7980,8 +7991,8 @@ a {
 .shared-reel-wait > div:last-child > small { display: block; margin-top: 12px; color: rgba(255,255,255,.42); font-size: 10px; }
 
 @media (max-width: 720px) {
-  .favorite-reel-callout { align-items: stretch; flex-direction: column; }
-  .favorite-reel-callout button { justify-content: center; }
+  .favorites-actions { justify-content: stretch; }
+  .favorites-actions button { flex: 1; }
   .music-reel-dialog { max-height: calc(100dvh - 24px); }
   .music-reel-dialog { overflow-y: auto; }
   .music-reel-stage { grid-template-columns: 112px 1fr; gap: 14px; padding: 16px; }
@@ -8180,6 +8191,7 @@ a {
   min-height: 0;
   max-height: none;
   overflow-y: auto;
+  overscroll-behavior: contain;
 }
 .profile-modal-body > * {
   flex-shrink: 0;
@@ -8523,6 +8535,7 @@ a {
   gap: 8px;
   max-height: 125px;
   overflow-y: auto;
+  overscroll-behavior: contain;
   padding: 8px;
   border-radius: 10px;
   background: color-mix(in srgb, var(--bg) 95%, var(--card-bg));
@@ -8720,6 +8733,14 @@ a {
   border-radius: 10px;
   background: color-mix(in srgb, var(--bg) 95%, var(--card-bg));
 }
+.stream-token-reveal, .stream-token-list { display: flex; flex-direction: column; gap: 8px; }
+.stream-token-reveal code { overflow-wrap: anywhere; padding: 10px; border-radius: 8px; background: var(--bg); color: var(--text); user-select: all; }
+.stream-token-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; border-top: 1px solid var(--card-border); }
+.stream-token-row > span:first-child { display: flex; flex-direction: column; gap: 3px; min-width: 0; overflow-wrap: anywhere; }
+.stream-token-row small { color: var(--muted); }
+.stream-token-row-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.stream-token-row button { border: 1px solid var(--card-border); border-radius: 7px; padding: 7px 9px; color: var(--text); background: var(--card-bg); cursor: pointer; }
+.stream-token-row button:disabled { opacity: .5; cursor: not-allowed; }
 .profile-modal-section-title {
   display: flex;
   flex-direction: column;

@@ -56,7 +56,9 @@ describe("media browsing and ranges", () => {
     const result = await app.inject({ method: "GET", url: "/api/media/browse?q=Anime" });
     expect(result.statusCode).toBe(200);
     expect(sql).toContain("JOIN accessible_categories ac ON ac.id = m.category_id");
-    expect(sql).toMatch(/OR m\.category_id IN\s*\(\s*SELECT id FROM categories\s*WHERE lower\(name\) LIKE lower\(\$3\)/);
+    expect(sql).toMatch(/m\.id IN\s*\(\s*WITH matching_categories AS MATERIALIZED\s*\(\s*SELECT id FROM categories\s*WHERE lower\(name\) LIKE lower\(\$3\)/);
+    expect(sql).toContain("UNION");
+    expect(sql).toContain("JOIN media_assets media ON media.category_id = category.id");
     expect(sql).not.toContain("lower(ac.name) LIKE");
     await app.close();
   });
@@ -188,7 +190,7 @@ describe("media browsing and ranges", () => {
     expect(captured.sql).toContain("m.category_id = $3");
     expect(captured.sql).toContain("ESCAPE");
     expect(captured.sql).toContain(
-      "lower(coalesce(m.title, '') || ' ' || coalesce(m.artists, '') || ' ' || coalesce(m.description, '')) LIKE lower($4) ESCAPE '\\'"
+      "lower(coalesce(title, '') || ' ' || coalesce(artists, '') || ' ' || coalesce(description, '')) LIKE lower($4) ESCAPE '\\'"
     );
     expect(captured.sql).toContain("SELECT id FROM categories");
     expect(captured.sql).toContain("lower(name) LIKE lower($4) ESCAPE '\\'");
@@ -438,7 +440,10 @@ describe("quality-aware streaming", () => {
     app.decorate("pg", {
       async query(sql) {
         if (sql.includes("SELECT quality, file_path") && sql.includes("media_encoding_variants")) {
-          return { rows: [{ quality: "med", file_path: "7/1/v1/med.m4a", mime_type: "audio/mp4" }] };
+          return { rows: [
+            { quality: "high", file_path: "7/1/v1/missing-high.m4a", mime_type: "audio/mp4" },
+            { quality: "med", file_path: "7/1/v1/med.m4a", mime_type: "audio/mp4" },
+          ] };
         }
         if (sql.includes("FROM media_assets m")) {
           return { rows: [{ id: 1, category_id: 7, file_path: "7/1.mp3", mime_type: "audio/mpeg", source_version: 1 }], rowCount: 1 };

@@ -443,8 +443,7 @@ describe("playback active cache routes", () => {
 
     expect(res.statusCode).toBe(200);
     const sessions = res.json();
-    expect(sessions).toHaveLength(1);
-    expect(sessions[0].ip).toBe("192.168.1.20");
+    expect(sessions).toEqual([]);
 
     // The expired session should have been dropped from redis
     expect(await redis.get("playback:active:192.168.1.10")).toBeNull();
@@ -462,8 +461,12 @@ describe("playback active cache routes", () => {
         userId: 42,
         trigger: "user",
       }),
+      "playback:active:127.0.0.1:own-viewer-12345678901234567890": JSON.stringify({
+        mediaId: 2, action: "play", userId: 42,
+      }),
     });
     await redis.zadd("playback:active:index", now + 10000, "192.168.1.50");
+    await redis.zadd("playback:active:index", now + 10000, "127.0.0.1:own-viewer-12345678901234567890");
 
     const app = Fastify();
     app.decorate("redis", redis);
@@ -488,6 +491,7 @@ describe("playback active cache routes", () => {
     const res = await app.inject({
       method: "GET",
       url: "/api/playback/now-playing",
+      headers: { "x-viewer-id": "own-viewer-12345678901234567890" },
     });
 
     expect(res.statusCode).toBe(200);

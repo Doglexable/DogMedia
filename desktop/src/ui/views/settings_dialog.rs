@@ -188,6 +188,14 @@ pub(crate) fn SettingsDialog(
                     }
                 }
                 footer { class: "dialog-actions",
+                    if snapshot.library.access == AccessView::Ready && !snapshot.settings.account_token.is_empty() {
+                        Button {
+                            label: "Log out".to_owned(),
+                            class: "secondary".to_owned(),
+                            disabled: snapshot.settings_connecting,
+                            onclick: move |_| logout_account(app)
+                        }
+                    }
                     Button {
                         label: "Cancel".to_owned(),
                         class: "secondary".to_owned(),

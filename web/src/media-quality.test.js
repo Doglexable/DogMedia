@@ -5,6 +5,7 @@ describe("web media quality preference", () => {
   it("defaults to high and reads a persisted choice", () => {
     expect(readMediaQuality({ getItem: () => null })).toBe("high");
     expect(readMediaQuality({ getItem: () => "med" })).toBe("med");
+    expect(readMediaQuality({ getItem: (key) => key === "pfs:setting-high-quality" ? "false" : "high" })).toBe("med");
   });
 
   it("shows the quality that will actually be served", () => {

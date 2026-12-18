@@ -20,6 +20,7 @@ import {
   calculateTargetShift,
 } from "./global-player/use-equalizer";
 import { SETTINGS_KEYS, getAppSetting, setAppSetting } from "../utils/settings";
+import { useModalScrollLock } from "../utils/modal-scroll-lock";
 
 const SETTINGS_TABS = [
   { id: "options", label: "Preferences", icon: faGear },
@@ -60,7 +61,7 @@ const OPTIONAL_SETTINGS_CONFIG = [
   {
     key: SETTINGS_KEYS.HIGH_QUALITY,
     title: "Prioritaskan kualitas stream tinggi",
-    desc: "Gunakan bitrate dan resolusi maksimal yang tersedia untuk audio dan video.",
+    desc: "Utamakan preset encode tinggi bila tersedia. Pemutaran aktif akan berganti kualitas tanpa kehilangan posisi.",
   },
   {
     key: SETTINGS_KEYS.COMPACT_SIDEBAR,
@@ -70,6 +71,7 @@ const OPTIONAL_SETTINGS_CONFIG = [
 ];
 
 export function SettingsModal({ isOpen, onClose, access, initialTab = "options" }) {
+  useModalScrollLock(isOpen);
   const [activeTab, setActiveTab] = useState(initialTab);
   const userEqSettings = access?.user?.eq_settings || access?.eq_settings;
 

@@ -219,23 +219,38 @@ export default async function (fastify) {
   });
 
   fastify.get("/share", async (request) => {
-    const { rowCount } = await fastify.pg.query(
-      "SELECT 1 FROM liked_music_shares WHERE user_id = $1",
+    const { rows } = await fastify.pg.query(
+      "SELECT embed_enabled, allow_preview FROM liked_music_shares WHERE user_id = $1",
       [ownerId(request)]
     );
-    return { enabled: rowCount > 0 };
+    return { enabled: rows.length > 0, embedEnabled: Boolean(rows[0]?.embed_enabled), allowPreview: Boolean(rows[0]?.allow_preview) };
   });
 
-  fastify.post("/share", async (request) => {
+  fastify.post("/share", async (request, reply) => {
+    reply.header("Cache-Control", "no-store");
     const token = randomBytes(32).toString("base64url");
     await fastify.pg.query(
-      `INSERT INTO liked_music_shares (user_id, token_hash)
-       VALUES ($1, $2)
+      `INSERT INTO liked_music_shares (user_id, token_hash, embed_enabled, allow_preview)
+       VALUES ($1, $2, TRUE, FALSE)
        ON CONFLICT (user_id) DO UPDATE
-       SET token_hash = EXCLUDED.token_hash, created_at = NOW()`,
+       SET token_hash = EXCLUDED.token_hash, embed_enabled = TRUE, allow_preview = FALSE,
+           created_at = NOW(), updated_at = NOW()`,
       [ownerId(request), hashToken(token)]
     );
-    return { enabled: true, token };
+    return { enabled: true, embedEnabled: true, allowPreview: false, token };
+  });
+
+  fastify.patch("/share", async (request, reply) => {
+    if (typeof request.body?.allowPreview !== "boolean") {
+      return reply.code(400).send({ error: "allowPreview must be a boolean" });
+    }
+    const { rows } = await fastify.pg.query(
+      `UPDATE liked_music_shares SET allow_preview = $2, updated_at = NOW()
+       WHERE user_id = $1 AND embed_enabled = TRUE RETURNING allow_preview`,
+      [ownerId(request), request.body.allowPreview]
+    );
+    if (!rows.length) return reply.code(404).send({ error: "Create a share link first" });
+    return { enabled: true, allowPreview: rows[0].allow_preview };
   });
 
   fastify.delete("/share", async (request) => {

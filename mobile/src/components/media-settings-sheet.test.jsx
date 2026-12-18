@@ -54,7 +54,7 @@ function playerStub() {
   return {
     currentMedia: { mime_type: "audio/mpeg", available_qualities: ["ori", "high", "med", "low"] },
     quality: "high", actualQuality: "high", playbackRate: 1, sleepTimerRemaining: 0,
-    changeQuality: vi.fn(), setPlaybackRate: vi.fn(), setSleepTimer: vi.fn(),
+    changeQuality: vi.fn().mockResolvedValue(undefined), setPlaybackRate: vi.fn(), setSleepTimer: vi.fn(),
   };
 }
 
@@ -85,6 +85,23 @@ describe("MediaSettingsSheet", () => {
     const player = playerStub();
     findByLabel(render(player), "High quality").props.onPress();
     expect(player.changeQuality).toHaveBeenCalledExactlyOnceWith("high");
+  });
+
+  it("only offers server-advertised qualities and disables actions without playback control", () => {
+    const player = playerStub();
+    player.currentMedia.available_qualities = ["ori", "low"];
+    player.controlsLocked = true;
+    let tree = render(player);
+    expect(findByLabel(tree, "High quality")).toBeNull();
+    expect(findByLabel(tree, "Low quality").props.disabled).toBe(true);
+
+    findByLabel(tree, "Speed").props.onPress();
+    tree = render(player);
+    expect(findByLabel(tree, "1.5x playback speed").props.disabled).toBe(true);
+
+    findByLabel(tree, "Sleep Timer").props.onPress();
+    tree = render(player);
+    expect(findByLabel(tree, "Set sleep timer for 30 minutes").props.disabled).toBe(true);
   });
 
   it("sets playback speed to 1.5x", () => {

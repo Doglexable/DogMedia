@@ -117,7 +117,7 @@ export async function resumePlaybackSession(mediaId, sessionId, quality, { signa
   return data;
 }
 
-export async function preparePlaybackStream(session, { signal, maxAttempts = 60 } = {}) {
+export async function preparePlaybackStream(session, { signal, maxAttempts = 60, onReady } = {}) {
   if (!session?.streamUrl) throw new Error("Playback session has no stream URL");
   for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
     const response = await api(session.streamUrl, {
@@ -125,6 +125,7 @@ export async function preparePlaybackStream(session, { signal, maxAttempts = 60 
       signal,
     });
     if (response.status === 200 || response.status === 206) {
+      onReady?.(response.headers.get("X-Media-Quality"));
       await response.body?.cancel?.();
       return session.streamUrl;
     }

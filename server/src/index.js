@@ -15,6 +15,8 @@ import playbackRoutes from "./routes/playback.js";
 import wrappedRoutes from "./routes/wrapped.js";
 import likesRoutes from "./routes/likes.js";
 import publicLikedMusicRoutes from "./routes/public-liked-music.js";
+import publicLikedPreviewRoutes from "./routes/public-liked-preview.js";
+import likedSharePageRoutes from "./routes/liked-share-page.js";
 import publicMusicShareRoutes from "./routes/public-music-shares.js";
 import profilePicturesRoutes from "./routes/profile-pictures.js";
 import musicShareRoutes from "./routes/music-shares.js";
@@ -25,6 +27,8 @@ import mobileReleaseRoutes from "./routes/mobile-release.js";
 import desktopReleaseRoutes from "./routes/desktop-release.js";
 import masterUsersRoutes from "./routes/master-users.js";
 import mediaRequestsRoutes from "./routes/media-requests.js";
+import streamTokensRoutes from "./routes/stream-tokens.js";
+import botStreamRoutes from "./routes/bot-stream.js";
 import contentSignalsRoutes from "./routes/content-signals.js";
 import { startOrphanMediaCleanupScheduler } from "./media-cleanup.js";
 import { startMusicReelCleanupScheduler } from "./music-reel-cleanup.js";
@@ -130,8 +134,16 @@ startIncompleteUploadCleanupScheduler({
     }
   },
 });
-await app.register(publicLikedMusicRoutes, { prefix: "/api/public" });
+startIncompleteUploadCleanupScheduler({
+  log: app.log,
+  uploadRoot: join(DATA_DIR, "mobile-release", "uploads"),
+  isActive: hasActiveUpload,
+});
+await app.register(publicLikedMusicRoutes, { prefix: "/api/public", dataDir: DATA_DIR });
+await app.register(publicLikedPreviewRoutes, { prefix: "/api/public", dataDir: DATA_DIR });
+await app.register(likedSharePageRoutes, { prefix: "/share/likes" });
 await app.register(publicMusicShareRoutes, { prefix: "/api/public" });
+await app.register(botStreamRoutes, { prefix: "/api/bot", dataDir: DATA_DIR });
 await app.register(profilePicturesRoutes, { prefix: "/api/profile-pictures", dataDir: DATA_DIR });
 await app.register(contentSignalsRoutes);
 await app.register(async function (instance) {
@@ -151,6 +163,7 @@ await app.register(async function (instance) {
   await instance.register(desktopReleaseRoutes, { prefix: "/desktop-release" });
   await instance.register(masterUsersRoutes, { prefix: "/master/users" });
   await instance.register(mediaRequestsRoutes, { prefix: "/media-requests" });
+  await instance.register(streamTokensRoutes, { prefix: "/stream-tokens" });
 }, { prefix: "/api" });
 
 const port = parseInt(process.env.PORT || "3001", 10);

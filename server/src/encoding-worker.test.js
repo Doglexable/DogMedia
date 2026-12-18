@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from "fs/promises";
+import { mkdtemp, rm, writeFile } from "fs/promises";
 import { tmpdir } from "os";
 import { join } from "path";
 import { describe, expect, it, vi } from "vitest";
@@ -10,6 +10,36 @@ import {
 } from "./encoding-worker.js";
 
 describe("encoding worker retry and failure handling", () => {
+  it("encodes low-bitrate audio into a playable low rendition", async () => {
+    const dataDir = await mkdtemp(join(tmpdir(), "encoding-low-audio-"));
+    const queries = [];
+    const pg = { query: vi.fn(async (sql, params) => {
+      queries.push({ sql, params });
+      if (sql.includes("SELECT id, category_id, file_path")) {
+        return { rows: [{ id: 7, category_id: 2, file_path: "2/7.mp3", mime_type: "audio/mpeg", source_version: 1 }] };
+      }
+      if (sql.includes("SELECT quality, status")) return { rows: [{ quality: "low", status: "queued" }] };
+      if (sql.includes("SELECT source_version FROM media_assets")) return { rows: [{ source_version: 1 }] };
+      return { rows: [], rowCount: 1 };
+    }) };
+    const probeSourceImpl = vi.fn()
+      .mockResolvedValueOnce({ hasAudio: true, bitrate: 64_000, audioBitrate: 64_000, duration: 60 })
+      .mockResolvedValueOnce({ hasAudio: true, bitrate: 64_000, duration: 60 });
+    const runFfmpegImpl = vi.fn(async ({ args }) => {
+      expect(args).toContain("64000");
+      await writeFile(args.at(-1), "encoded-audio");
+    });
+    try {
+      const result = await processEncodingJob({ dataDir, mediaId: 7, pg, sourceVersion: 1, quality: "high", probeSourceImpl, runFfmpegImpl });
+      expect(result.created).toBe(1);
+      expect(result.skipped).toBe(1);
+      expect(queries.some(({ sql }) => sql.includes("INSERT INTO media_encoding_variants"))).toBe(true);
+      expect(queries.some(({ params }) => params?.includes("ready"))).toBe(true);
+    } finally {
+      await rm(dataDir, { recursive: true, force: true });
+    }
+  });
+
   it("resolves message delivery attempts via fields or xpending", async () => {
     const redis = {
       xpending: vi.fn().mockResolvedValue([["msg-1", "consumer-1", 1000, 3]]),

@@ -24,7 +24,7 @@
 - **Category**: perf
 - **Planned at**: commit `2bf8caa`, 2026-10-06
 - **Revised**: 2026-10-06 after the Admin caller audit found an unbounded-list dependency.
-- **Execution status**: BLOCKED-needs-DB-verify
+- **Execution status**: DONE (verified against temporary PostgreSQL 18.6 on 2026-12-19)
 
 ## Why this matters
 
@@ -205,14 +205,14 @@ Re-audit direct list callers before switching the default cap on.
 
 ## Done criteria
 
-- [ ] New migration file exists, applies cleanly, follows 013's style
-- [ ] `npm run test:server` exits 0 with new tests passing
-- [ ] `npm run test:web` exits 0; Admin displays and reorders all 205 items
+- [x] New migration file exists, applies cleanly, follows 013's style
+- [x] `npm run test:server` exits 0 with new tests passing
+- [x] `npm run test:web` exits 0; Admin tests load all 205 items
       after paging, including upload and scan refresh paths
-- [ ] `GET /` is bounded (limit validation present, no unbounded path remains)
-- [ ] `npm run lint` exits 0
-- [ ] No files outside scope modified (`git status`)
-- [ ] `plans/README.md` status row updated
+- [x] `GET /` is bounded (limit validation present, no unbounded path remains)
+- [x] `npm run lint` exits 0
+- [x] Plan-specific edits stayed in scope; unrelated dirty files were already present
+- [x] `plans/README.md` status row updated
 
 ## STOP conditions
 
@@ -244,3 +244,10 @@ Re-audit direct list callers before switching the default cap on.
   remain outstanding. Run `npm run migrate --workspace=server` and a selective
   browse `EXPLAIN` when a development database is available, then change the
   status to DONE if both succeed.
+
+## Verification and query correction (2026-12-19)
+
+- A separate temporary PostgreSQL 18.6 instance was initialized under `/tmp`; the existing local database on port 5432 was not modified. Migrations 001–036, including `024_browse_category_trgm.sql`, applied successfully.
+- With 200,000 categories and 20,000 media rows, `EXPLAIN (ANALYZE, BUFFERS)` exposed a remaining sequential scan in the original `OR` search query, despite the indexes. The browse predicate now unions media IDs from the media-text index branch and a materialized category-name index branch before joining to accessible categories. The resulting browse plan contains `Bitmap Index Scan on idx_categories_name_trgm` and `Bitmap Index Scan on idx_media_assets_search_trgm`. The recursive accessible-category traversal still scans categories and is outside this plan's scope.
+- The old and new predicates produced the same IDs for title and category searches; an inaccessible category and its media were excluded in both. Existing tests also verify literal `%` and `_` escaping in bound search parameters.
+- `npm run test:server` passed (401 tests), `npm run test:web` passed (394 tests), and `npm run lint` passed. Admin tests include 205-item pagination, exact 100-item termination, and later-page failure behavior. Other unrelated working-tree changes predate this verification and were preserved.

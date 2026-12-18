@@ -20,6 +20,7 @@ import MediaUploadWorkspace, { removeCategoryCover, uploadCategoryCover, uploadM
 import UploadQueueViewer, { BrowserTransferProgress } from "./UploadQueueViewer";
 import { ConfirmationDialog } from "../confirmation-dialog";
 import { APP_VERSION_LABEL } from "../../version";
+import { useModalScrollLock } from "../../utils/modal-scroll-lock";
 import "../../pages/admin-media-import.css";
 import "../../pages/master.css";
 
@@ -173,12 +174,7 @@ export default function CategoryManager() {
     return () => window.removeEventListener("beforeunload", warn);
   }, [browserTransferActive]);
 
-  useEffect(() => {
-    if (!categoryModalOpen && mediaModalCategoryId === null && editingMedia === null && !episodeModalOpen) return;
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    return () => { document.body.style.overflow = prev; };
-  }, [categoryModalOpen, mediaModalCategoryId, editingMedia, episodeModalOpen]);
+  useModalScrollLock(categoryModalOpen || mediaModalCategoryId !== null || editingMedia !== null || episodeModalOpen);
 
   useEffect(() => {
     if (mediaModalCategoryId === null) return;

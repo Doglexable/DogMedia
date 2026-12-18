@@ -1,6 +1,8 @@
 import { useEffect, useRef } from "react";
+import { useModalScrollLock } from "../../utils/modal-scroll-lock";
 
 export function SleepTimerCompleteDialog({ canResume, mediaTitle, onDismiss, onResume }) {
+  useModalScrollLock();
   const dismissRef = useRef(null);
 
   useEffect(() => {

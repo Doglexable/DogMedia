@@ -70,6 +70,38 @@ describe("incomplete upload cleanup", () => {
     });
   });
 
+  it("removes only abandoned Android release staging directories", async () => {
+    const dataDir = await makeRoot();
+    const releaseRoot = join(dataDir, "mobile-release", "uploads");
+    await fs.mkdir(releaseRoot, { recursive: true });
+    const stale = await makeSession(releaseRoot, "44444444-4444-4444-8444-444444444444", new Date("2026-09-20T00:00:00Z"));
+    const fresh = await makeSession(releaseRoot, "55555555-5555-4555-8555-555555555555", new Date("2026-09-20T00:50:00Z"));
+    const activeId = "66666666-6666-4666-8666-666666666666";
+    const active = await makeSession(releaseRoot, activeId, new Date("2026-09-20T00:00:00Z"));
+    const published = join(dataDir, "mobile-release", "dogmedia-android.apk");
+    await fs.writeFile(published, "published");
+
+    await withActiveUpload(activeId, async () => {
+      const summary = await cleanupIncompleteUploads({
+        now: new Date("2026-09-20T01:00:00Z").getTime(),
+        uploadRoot: releaseRoot,
+      });
+      expect(summary).toMatchObject({ scanned: 3, deleted: 1, active: 1, errors: 0 });
+    });
+    expect(await exists(stale)).toBe(false);
+    expect(await exists(fresh)).toBe(true);
+    expect(await exists(active)).toBe(true);
+    expect(await fs.readFile(published, "utf8")).toBe("published");
+  });
+
+  it("accepts a release staging root that has not been created yet", async () => {
+    const dataDir = await makeRoot();
+    const summary = await cleanupIncompleteUploads({
+      uploadRoot: join(dataDir, "mobile-release", "uploads"),
+    });
+    expect(summary).toMatchObject({ scanned: 0, deleted: 0, errors: 0 });
+  });
+
   it("uses a 30-minute default and accepts environment overrides", () => {
     expect(getIncompleteUploadCleanupConfig({}).maxIdleMs).toBe(DEFAULT_INCOMPLETE_UPLOAD_MAX_IDLE_MS);
     expect(getIncompleteUploadCleanupConfig({

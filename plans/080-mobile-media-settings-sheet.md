@@ -13,6 +13,9 @@
 
 ## Status
 
+- **Execution status (2026-12-19)**: DONE for the machine-checkable criteria. The mobile full player already opens a unified settings modal for audio and video; quality options follow `available_qualities`, playback speed reaches the Expo audio setter and video controller, and sleep timer actions use the player context. The local installed `expo-audio` type declares `AudioPlayer.setPlaybackRate(rate)`.
+- `npm run test:mobile` passed (180 tests) and `npm run lint --workspace=mobile` passed. The settings tests now also cover unavailable qualities and disabled controls when playback belongs to another device. Test mocks for asynchronous quality changes and native alert/image imports were corrected. A physical-device smoke run was not part of this plan's machine-checkable acceptance and has not been claimed.
+
 - **Priority**: P2
 - **Effort**: M
 - **Risk**: LOW

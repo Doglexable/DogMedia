@@ -9,6 +9,8 @@ import { faRotateRight } from "@fortawesome/free-solid-svg-icons/faRotateRight";
 import { faStar } from "@fortawesome/free-solid-svg-icons/faStar";
 import { api, profilePictureUrl } from "../api";
 import { APP_VERSION_LABEL } from "../version";
+import { useModalScrollLock } from "../utils/modal-scroll-lock";
+import { StreamTokenManager } from "./stream-token-manager";
 
 const PROFILE_TABS = [
   { id: "profile",  label: "Profile",  icon: faCircleUser },
@@ -16,6 +18,7 @@ const PROFILE_TABS = [
 ];
 
 export function ProfileModal({ isOpen, onClose, access }) {
+  useModalScrollLock(isOpen);
   const currentUsername = access?.username || "";
   const currentAvatar = access?.profile_picture || access?.user?.profile_picture || "fine";
   const tier = access?.tier ?? 0;
@@ -326,6 +329,7 @@ export function ProfileModal({ isOpen, onClose, access }) {
                     Required to save a new password.
                   </small>
                 </div>
+                <StreamTokenManager active={isOpen && activeTab === "security"} />
               </div>
             )}
 

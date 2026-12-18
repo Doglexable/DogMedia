@@ -10,6 +10,9 @@
 }
 .confirmation-dialog {
   width: min(100%, 440px);
+  max-height: calc(100dvh - 36px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
   padding: 24px;
   border: 1px solid var(--card-border);
   border-radius: 18px;

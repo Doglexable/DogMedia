@@ -7,6 +7,7 @@ import { faLinkSlash } from "@fortawesome/free-solid-svg-icons/faLinkSlash";
 import { faShareNodes } from "@fortawesome/free-solid-svg-icons/faShareNodes";
 import { faXmark } from "@fortawesome/free-solid-svg-icons/faXmark";
 import { api } from "../../api";
+import { useModalScrollLock } from "../../utils/modal-scroll-lock";
 
 export const ACTIVE_STATUSES = new Set(["queued", "processing"]);
 
@@ -75,6 +76,7 @@ export async function copyTextToClipboard(text, {
 }
 
 export function MusicReelDialog({ favorites, onClose, singleTrack = false, initialStart = 0, duration = 0 }) {
+  useModalScrollLock();
   const trackDuration = Number(duration || favorites[0]?.duration || 0);
   const maxClipStart = Math.max(0, trackDuration - 10);
   const [selectedIds, setSelectedIds] = useState(() => singleTrack && favorites[0] ? [Number(favorites[0].id)] : []);

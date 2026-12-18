@@ -1,6 +1,12 @@
 const ACTIVE_INDEX_KEY = "playback:active:index";
 export const PAUSE_MAX_IDLE_MS = 30 * 60 * 1000;
 
+export function visibleNowPlayingSessions(sessions, clientIp, viewerId) {
+  if (sessions.length < 2 || !clientIp || !viewerId) return [];
+  const ownIdentity = `${clientIp}:${viewerId}`;
+  return sessions.filter((session) => session.ip !== ownIdentity && session.ip !== clientIp);
+}
+
 export function isSessionPauseExpired(session, now = Date.now()) {
   if (!session || (session.action !== "pause" && session.state !== "paused")) return false;
   const pausedAt = Date.parse(session.pausedAt || session.timestamp);

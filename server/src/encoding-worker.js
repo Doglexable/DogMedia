@@ -193,6 +193,27 @@ export async function processEncodingJob({ dataDir, log, mediaId, pg, sourceVers
 
   const inputPath = join(dataDir, media.file_path);
   const source = await probeSourceImpl(inputPath);
+  if (kind === "audio" && !source.hasAudio) {
+    for (const quality of (requestedQuality ? [requestedQuality] : ENCODED_QUALITIES)) {
+      await markVariant(pg, { mediaId, sourceVersion, quality, status: "failed", values: { error: "Source has no audio stream" } });
+    }
+    throw new Error("Source has no audio stream");
+  }
+  const fallbackQuality = kind === "audio" && requestedQuality &&
+    !shouldCreateVariant(kind, source, ENCODING_PRESETS.audio[requestedQuality])
+    ? [...ENCODED_QUALITIES].reverse().find((quality) =>
+      shouldCreateVariant(kind, source, ENCODING_PRESETS.audio[quality]))
+    : null;
+  const qualitiesToProcess = requestedQuality
+    ? [...new Set([fallbackQuality, requestedQuality].filter(Boolean))]
+    : ENCODED_QUALITIES;
+  if (fallbackQuality && fallbackQuality !== requestedQuality) {
+    await pg.query(
+      `INSERT INTO media_encoding_variants (media_id, source_version, quality, status)
+       VALUES ($1, $2, $3, 'queued') ON CONFLICT (media_id, quality, source_version) DO NOTHING`,
+      [mediaId, sourceVersion, fallbackQuality]
+    );
+  }
   const { rows: variantRows } = await pg.query(
     "SELECT quality, status FROM media_encoding_variants WHERE media_id = $1 AND source_version = $2",
     [mediaId, sourceVersion]
@@ -203,7 +224,7 @@ export async function processEncodingJob({ dataDir, log, mediaId, pg, sourceVers
   let created = 0;
   let skipped = 0;
 
-  for (const quality of (requestedQuality ? [requestedQuality] : ENCODED_QUALITIES)) {
+  for (const quality of qualitiesToProcess) {
     if (["ready", "skipped"].includes(variantStatus.get(quality))) continue;
     const preset = ENCODING_PRESETS[kind][quality];
     if (!shouldCreateVariant(kind, source, preset)) {
@@ -256,6 +277,9 @@ export async function processEncodingJob({ dataDir, log, mediaId, pg, sourceVers
       validateEncodedStreams(kind, source, encoded);
       await rename(temporaryPath, outputPath);
       const outputStats = await stat(outputPath);
+      if (!outputStats.isFile() || outputStats.size === 0 || (kind === "audio" && encoded.duration <= 0)) {
+        throw new Error("Encoded rendition is empty or has no valid duration");
+      }
       await markVariant(pg, {
         mediaId, sourceVersion, quality, status: "ready",
         values: { filePath: relativePath, mimeType: outputMime(kind), byteSize: outputStats.size, progressPercent: 100, ...encoded },

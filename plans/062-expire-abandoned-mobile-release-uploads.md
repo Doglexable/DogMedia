@@ -11,6 +11,8 @@
 
 ## Status
 
+- **Execution status (2026-12-19)**: Implemented on `main` working tree. The existing cleanup scheduler now also targets `DATA_DIR/mobile-release/uploads`; chunk and completion handlers hold the active-upload guard, and successful chunk retries refresh the staging directory timestamp. Focused route/cleanup tests, the full server suite, and server lint pass. This does not publish or alter an existing APK.
+
 - **Priority**: P2
 - **Effort**: S
 - **Risk**: LOW
@@ -131,14 +133,14 @@ recent after the write. Use the existing temporary-directory test patterns.
 
 ## Done criteria
 
-- [ ] A stale abandoned release UUID directory is removed after the configured
+- [x] A stale abandoned release UUID directory is removed after the configured
   idle age.
-- [ ] Fresh and active release upload directories are preserved.
-- [ ] A retry that overwrites an existing chunk refreshes the idle clock.
-- [ ] The existing media upload cleanup still targets only its current root.
-- [ ] `npm run test:server` and `npm run lint --workspace=server` exit 0.
-- [ ] No unrelated upload or published release files are touched.
-- [ ] The Plan 062 status row in `plans/README.md` is updated.
+- [x] Fresh and active release upload directories are preserved.
+- [x] A retry that overwrites an existing chunk refreshes the idle clock.
+- [x] The existing media upload cleanup still targets only its current root.
+- [x] `npm run test:server` and `npm run lint --workspace=server` exit 0.
+- [x] No unrelated upload or published release files are touched.
+- [x] The Plan 062 status row in `plans/README.md` is updated.
 
 ## STOP conditions
 

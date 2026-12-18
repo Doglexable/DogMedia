@@ -3264,6 +3264,36 @@ pub(crate) fn set_color_scheme(mut app: Signal<NativeApp>, scheme: ColorScheme) 
     }
 }
 
+fn logout_account(mut app: Signal<NativeApp>) {
+    let client = app.read().client.clone();
+    let mut settings = app.read().settings.clone();
+    settings.account_token.clear();
+    let store = app.read().store.clone();
+    if let Err(error) = store.save(&settings) {
+        app.write().settings_error = Some(format!("Failed to clear saved session: {error}"));
+        return;
+    }
+    {
+        let mut state = app.write();
+        state.on_server_disconnected();
+        state.settings = settings;
+        state.client = None;
+        state.access_tier = 0;
+        state.library.access = AccessView::Denied;
+        state.settings_password.clear();
+        state.settings_connecting = false;
+        state.settings_error = None;
+        state.settings_open = true;
+    }
+    if let Some(client) = client {
+        dioxus_core::spawn_forever(async move {
+            if let Err(error) = client.logout_account_session().await {
+                tracing::warn!(%error, "failed to revoke logged-out account session");
+            }
+        });
+    }
+}
+
 fn save_settings(mut app: Signal<NativeApp>) {
     let mut candidate = app.read().settings.clone();
     let settings_url = app.read().settings_url.clone();

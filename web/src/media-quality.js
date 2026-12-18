@@ -7,11 +7,11 @@ export function normalizeMediaQuality(value) {
 
 export function readMediaQuality(storage = globalThis?.localStorage) {
   try {
+    const preference = storage?.getItem("pfs:setting-high-quality");
+    if (preference === "true") return "high";
+    if (preference === "false") return "med";
     const raw = storage?.getItem(MEDIA_QUALITY_STORAGE_KEY);
-    if (!raw && storage?.getItem("pfs:setting-high-quality") === "false") {
-      return "med";
-    }
-    return normalizeMediaQuality(raw);
+    return raw === "med" ? "med" : "high";
   } catch {
     return "high";
   }

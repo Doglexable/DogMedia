@@ -7,6 +7,7 @@ import { faPause } from "@fortawesome/free-solid-svg-icons/faPause";
 import { faPlay } from "@fortawesome/free-solid-svg-icons/faPlay";
 import { faPlus } from "@fortawesome/free-solid-svg-icons/faPlus";
 import { faFilm } from "@fortawesome/free-solid-svg-icons/faFilm";
+import { faShareNodes } from "@fortawesome/free-solid-svg-icons/faShareNodes";
 import { useAccess } from "../access-context";
 import { api, mediaThumbnailUrl } from "../api";
 import { useGlobalPlayerLibrary } from "../components/GlobalPlayer";
@@ -21,6 +22,8 @@ import {
 import { formatDuration, getMediaFolderName } from "../components/global-player/player-utils";
 import SpotlightCard from "../components/SpotlightCard";
 import { MusicReelDialog } from "../components/global-player/music-share-dialog";
+import { FavoriteShareDialog } from "../components/favorite-share-dialog";
+import { useModalScrollLock } from "../utils/modal-scroll-lock";
 import {
   addStoredRecentMediaId,
   buildQuickAccessItems,
@@ -494,9 +497,11 @@ export default function Dashboard() {
   const [loaded, setLoaded] = useState(false);
   const [mediaLoading, setMediaLoading] = useState(true);
   const [showEmptyGuide, setShowEmptyGuide] = useState(true);
+  useModalScrollLock(showEmptyGuide && loaded && !categoriesLoading && categories.length === 0 && media.length === 0);
   const [nowPlaying, setNowPlaying] = useState([]);
   const [nowPlayingOpen, setNowPlayingOpen] = useState(false);
   const [musicReelOpen, setMusicReelOpen] = useState(false);
+  const [favoriteShareOpen, setFavoriteShareOpen] = useState(false);
   const [notice, setNotice] = useState("");
   const [mediaSearch, setMediaSearch] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
@@ -654,7 +659,10 @@ export default function Dashboard() {
 
   useEffect(() => {
     if (tier < 100) return;
-    const socket = createNowPlayingSocket({ onSessions: setNowPlaying });
+    const socket = createNowPlayingSocket({ onSessions: (sessions) => {
+      setNowPlaying(sessions);
+      if (sessions.length === 0) setNowPlayingOpen(false);
+    } });
     socket.start();
     return () => {
       socket.stop();
@@ -806,13 +814,18 @@ export default function Dashboard() {
         <MediaTypePills value={mediaType} onChange={setMediaType} />
 
         {libraryView === "liked" && (
-          <div className="favorite-reel-callout">
-            <div><span>10 × 10 seconds</span><strong>Turn your favorites into a 4:3 music reel.</strong></div>
-            <button type="button" onClick={() => setMusicReelOpen(true)}><FontAwesomeIcon icon={faFilm} /> Build a reel</button>
+          <div className="favorites-actions" role="group" aria-label="Favorites actions">
+            <button type="button" className="favorites-actions__reel" title="Create a music reel from your favorites" onClick={() => setMusicReelOpen(true)}>
+              <FontAwesomeIcon icon={faFilm} /> Create reel
+            </button>
+            <button type="button" className="favorites-actions__share" title="Share your favorites as a link or embed" onClick={() => setFavoriteShareOpen(true)}>
+              <FontAwesomeIcon icon={faShareNodes} /> Share favorites
+            </button>
           </div>
         )}
 
         {musicReelOpen && <MusicReelDialog favorites={visibleMedia} onClose={() => setMusicReelOpen(false)} />}
+        {favoriteShareOpen && <FavoriteShareDialog onClose={() => setFavoriteShareOpen(false)} />}
 
         {mediaLoading ? (
           !normalizedSearch ? (
@@ -922,7 +935,7 @@ export default function Dashboard() {
       )}
 
       {/* Now Playing Floating Panel / Drawer */}
-      {tier >= 100 && nowPlayingOpen && !player?.isFullPlayer && (
+      {tier >= 100 && nowPlaying.length > 0 && nowPlayingOpen && !player?.isFullPlayer && (
         <NowPlayingPanel
           sessions={nowPlaying}
           onClose={() => runViewTransition(

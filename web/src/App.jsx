@@ -121,6 +121,7 @@ export default function App() {
       <Suspense fallback={null}>
         <Routes>
           <Route path="/shared/likes/:token" element={<SharedLikedMusic />} />
+          <Route path="/embed/likes/:token" element={<SharedLikedMusic embed />} />
           <Route path="/shared/music" element={<SharedMusic />} />
           <Route path="/new-logo" element={<NewLogo />} />
           <Route path="*" element={<AccessGuard><ProtectedApp /></AccessGuard>} />

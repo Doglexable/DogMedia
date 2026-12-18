@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { mediaThumbnailUrl } from "../../api";
+import { useModalScrollLock } from "../../utils/modal-scroll-lock";
 
 export function PlaylistCompleteDialog({ suggestion, onDismiss, onPlay }) {
   const dismissRef = useRef(null);
   const [artworkFailed, setArtworkFailed] = useState(false);
   const media = suggestion?.media;
   const category = suggestion?.category;
+  useModalScrollLock(Boolean(media && category));
   const artworkSrc = mediaThumbnailUrl(media);
 
   useEffect(() => {

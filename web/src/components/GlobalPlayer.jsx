@@ -164,7 +164,9 @@ export function GlobalPlayerProvider({ children }) {
   sleepTimerModeRef.current = sleepTimerMode;
   const [playlistSuggestion, setPlaylistSuggestion] = useState(null);
   const [playerExpanded, setPlayerExpanded] = useState(false);
-  const [quality, setQuality] = useState(readMediaQuality);
+  const [preferredQuality, setPreferredQuality] = useState(readMediaQuality);
+  const [manualQuality, setManualQuality] = useState(null);
+  const [servedQuality, setServedQuality] = useState(null);
   const [streamSrc, setStreamSrc] = useState("");
   const [playbackAccessError, setPlaybackAccessError] = useState("");
   const [playbackConflict, setPlaybackConflict] = useState(null);
@@ -182,7 +184,12 @@ export function GlobalPlayerProvider({ children }) {
   const isAudio = currentMime.startsWith("audio/");
   const isVideo = currentMime.startsWith("video/");
   const isImage = currentMime.startsWith("image/");
-  const actualQuality = actualMediaQuality(quality, currentMedia?.available_qualities);
+  const quality = currentMedia?.id != null && manualQuality?.mediaId === currentMedia.id
+    ? manualQuality.value
+    : preferredQuality;
+  const actualQuality = currentMedia?.id != null && servedQuality?.mediaId === currentMedia.id && servedQuality.requested === quality
+    ? servedQuality.value
+    : actualMediaQuality(quality, currentMedia?.available_qualities);
   const thumbSrc = mediaThumbnailUrl(currentMedia);
   const meta = mediaMeta(currentMime);
   const hasQueueNext = queueTotal > 0 && queueIndex < queueTotal - 1;
@@ -197,6 +204,35 @@ export function GlobalPlayerProvider({ children }) {
       ? items.filter((item) => !hiddenQueueIds.has(Number(item.id)))
       : null
   ), [hiddenQueueIds]);
+
+  useEffect(() => {
+    const applyPreference = (value) => {
+      const media = mediaRef.current;
+      if (media) {
+        pendingSeekPositionRef.current = media.currentTime || 0;
+        setShouldAutoPlay(!media.paused);
+      }
+      setPreferredQuality(value);
+    };
+    const onSettingsChange = (event) => {
+      if (event.detail?.key === SETTINGS_KEYS.HIGH_QUALITY) {
+        applyPreference(event.detail.value ? "high" : "med");
+      }
+    };
+    const onStorageChange = (event) => {
+      if (event.key === MEDIA_QUALITY_STORAGE_KEY || event.key === SETTINGS_KEYS.HIGH_QUALITY) {
+        applyPreference(event.key === SETTINGS_KEYS.HIGH_QUALITY
+          ? event.newValue === "false" ? "med" : "high"
+          : readMediaQuality());
+      }
+    };
+    window.addEventListener("pfs:settings-updated", onSettingsChange);
+    window.addEventListener("storage", onStorageChange);
+    return () => {
+      window.removeEventListener("pfs:settings-updated", onSettingsChange);
+      window.removeEventListener("storage", onStorageChange);
+    };
+  }, []);
 
   useEffect(() => {
     document.title = getPlaybackDocumentTitle({
@@ -240,8 +276,7 @@ export function GlobalPlayerProvider({ children }) {
     if (quality === "ori"
       && Array.isArray(currentMedia.available_qualities)
       && !currentMedia.available_qualities.includes("ori")) {
-      window.localStorage.setItem(MEDIA_QUALITY_STORAGE_KEY, "high");
-      setQuality("high");
+      setManualQuality(null);
       return () => controller.abort();
     }
 
@@ -266,7 +301,14 @@ export function GlobalPlayerProvider({ children }) {
       }
       if (controller.signal.aborted) return;
       try {
-        await preparePlaybackStream(session, { signal: controller.signal });
+        await preparePlaybackStream(session, {
+          signal: controller.signal,
+          onReady: (value) => {
+            if (!controller.signal.aborted && value) {
+              setServedQuality({ mediaId: currentMedia.id, requested: quality, value });
+            }
+          },
+        });
         if (controller.signal.aborted) {
           if (!reused) {
             clearStoredPlaybackSession(session.sessionId);
@@ -428,9 +470,8 @@ export function GlobalPlayerProvider({ children }) {
     const nextPosition = mediaRef.current?.currentTime || position || 0;
     pendingSeekPositionRef.current = nextPosition;
     setShouldAutoPlay(!paused);
-    window.localStorage.setItem(MEDIA_QUALITY_STORAGE_KEY, nextQuality);
-    setQuality(nextQuality);
-  }, [observingExclusiveSession, paused, position]);
+    setManualQuality({ mediaId: currentMedia?.id, value: nextQuality });
+  }, [currentMedia?.id, observingExclusiveSession, paused, position]);
 
   useEffect(() => {
     if (!mediaRef.current || isImage) return;

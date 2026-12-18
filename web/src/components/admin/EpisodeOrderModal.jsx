@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useModalScrollLock } from "../../utils/modal-scroll-lock";
 
 const styles = {
   overlay: {
@@ -20,7 +21,7 @@ const styles = {
     border: "1px solid var(--card-border)",
     boxShadow: "var(--modal-shadow)",
     overflow: "hidden",
-    maxHeight: "92vh",
+    maxHeight: "calc(100dvh - 36px)",
     display: "flex",
     flexDirection: "column",
   },
@@ -48,7 +49,7 @@ const styles = {
     fontSize: 13,
     fontFamily: "inherit",
   },
-  body: { padding: 18, overflowY: "auto", flex: "1 1 auto", minHeight: 0 },
+  body: { padding: 18, overflowY: "auto", overscrollBehavior: "contain", flex: "1 1 auto", minHeight: 0 },
   error: {
     padding: "10px 14px",
     borderRadius: 10,
@@ -179,6 +180,7 @@ export default function EpisodeOrderModal({
   onClose,
   onSaveOrder,
 }) {
+  useModalScrollLock(isOpen);
   const [items, setItems] = useState([]);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(null);

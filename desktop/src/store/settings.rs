@@ -232,6 +232,7 @@ pub struct Settings {
     pub version: u8,
     pub configured: bool,
     pub server_url: ServerUrl,
+    #[serde(skip_serializing)]
     pub account_token: String,
     pub username: String,
     pub viewer_id: ViewerId,
@@ -333,6 +334,13 @@ pub struct SettingsStore {
     path: PathBuf,
 }
 
+#[derive(Serialize, Deserialize)]
+struct StoredSession {
+    server_url: ServerUrl,
+    username: String,
+    token: String,
+}
+
 impl SettingsStore {
     pub fn discover() -> Result<Self, SettingsError> {
         let directories = project_dirs()?;
@@ -348,12 +356,30 @@ impl SettingsStore {
     pub fn load(&self) -> Result<Settings, SettingsError> {
         match fs::read(&self.path) {
             Ok(bytes) => {
-                let settings: Settings = serde_json::from_slice(&bytes)?;
-                Ok(if settings.version == VERSION {
-                    settings
-                } else {
-                    Settings::default()
-                })
+                let mut settings: Settings = serde_json::from_slice(&bytes)?;
+                if settings.version != VERSION {
+                    return Ok(Settings::default());
+                }
+                let legacy_token = std::mem::take(&mut settings.account_token);
+                let had_legacy_token = !legacy_token.is_empty();
+                match fs::read(self.token_path()) {
+                    Ok(bytes) => {
+                        let stored: StoredSession = serde_json::from_slice(&bytes)?;
+                        if stored.server_url == settings.server_url
+                            && stored.username == settings.username
+                        {
+                            settings.account_token = stored.token;
+                        }
+                    }
+                    Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                        settings.account_token = legacy_token;
+                    }
+                    Err(error) => return Err(error.into()),
+                }
+                if had_legacy_token {
+                    self.save(&settings)?;
+                }
+                Ok(settings)
             }
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(Settings::default()),
             Err(error) => Err(error.into()),
@@ -363,6 +389,36 @@ impl SettingsStore {
     pub fn save(&self, settings: &Settings) -> Result<(), SettingsError> {
         let parent = self.path.parent().unwrap_or_else(|| Path::new("."));
         fs::create_dir_all(parent)?;
+        let token_path = self.token_path();
+        if settings.account_token.is_empty() {
+            match fs::remove_file(token_path) {
+                Ok(()) => {}
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+                Err(error) => return Err(error.into()),
+            }
+        } else {
+            let session_bytes = serde_json::to_vec(&StoredSession {
+                server_url: settings.server_url.clone(),
+                username: settings.username.clone(),
+                token: settings.account_token.clone(),
+            })?;
+            if fs::read(&token_path).ok().as_deref() != Some(session_bytes.as_slice()) {
+                let temporary_token =
+                    self.path.with_extension(format!("token-{}.tmp", Uuid::new_v4()));
+                let mut token_file = fs::OpenOptions::new()
+                    .write(true)
+                    .create_new(true)
+                    .open(&temporary_token)?;
+                #[cfg(unix)]
+                {
+                    use std::os::unix::fs::PermissionsExt;
+                    token_file.set_permissions(fs::Permissions::from_mode(0o600))?;
+                }
+                token_file.write_all(&session_bytes)?;
+                token_file.sync_all()?;
+                fs::rename(&temporary_token, token_path)?;
+            }
+        }
         let temporary = self.path.with_extension("json.tmp");
         let mut file = fs::File::create(&temporary)?;
         #[cfg(unix)]
@@ -374,6 +430,10 @@ impl SettingsStore {
         file.sync_all()?;
         fs::rename(temporary, &self.path)?;
         Ok(())
+    }
+
+    fn token_path(&self) -> PathBuf {
+        self.path.with_extension("token")
     }
 }
 
@@ -419,6 +479,66 @@ mod tests {
         assert!(loaded.configured);
         assert_eq!(loaded.viewer_id, viewer);
         assert_eq!(loaded.server_url.to_string(), "https://example.test/media/");
+    }
+
+    #[test]
+    fn account_session_survives_restart_outside_settings_json() {
+        let directory = tempfile::tempdir().unwrap();
+        let store = SettingsStore::at(directory.path().join("settings.json"));
+        let mut settings = Settings::default();
+        settings.account_token = "session-secret".to_owned();
+        store.save(&settings).unwrap();
+
+        let json = fs::read_to_string(directory.path().join("settings.json")).unwrap();
+        assert!(!json.contains("session-secret"));
+        assert!(!json.contains("account_token"));
+        assert_eq!(store.load().unwrap().account_token, "session-secret");
+
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = fs::metadata(directory.path().join("settings.token"))
+                .unwrap()
+                .permissions()
+                .mode();
+            assert_eq!(mode & 0o777, 0o600);
+        }
+    }
+
+    #[test]
+    fn legacy_inline_token_is_migrated_and_logout_clears_secret() {
+        let directory = tempfile::tempdir().unwrap();
+        let store = SettingsStore::at(directory.path().join("settings.json"));
+        let mut legacy = serde_json::to_value(Settings::default()).unwrap();
+        legacy["account_token"] = serde_json::json!("legacy-secret");
+        fs::write(&store.path, serde_json::to_vec(&legacy).unwrap()).unwrap();
+
+        let mut loaded = store.load().unwrap();
+        assert_eq!(loaded.account_token, "legacy-secret");
+        assert!(!fs::read_to_string(&store.path).unwrap().contains("legacy-secret"));
+        let stored: StoredSession =
+            serde_json::from_slice(&fs::read(store.token_path()).unwrap()).unwrap();
+        assert_eq!(stored.token, "legacy-secret");
+
+        loaded.account_token.clear();
+        store.save(&loaded).unwrap();
+        assert!(!store.token_path().exists());
+        assert!(store.load().unwrap().account_token.is_empty());
+    }
+
+    #[test]
+    fn stored_session_is_bound_to_server_and_username() {
+        let directory = tempfile::tempdir().unwrap();
+        let store = SettingsStore::at(directory.path().join("settings.json"));
+        let mut settings = Settings::default();
+        settings.username = "first".to_owned();
+        settings.account_token = "session-secret".to_owned();
+        store.save(&settings).unwrap();
+
+        let mut changed = settings;
+        changed.username = "second".to_owned();
+        fs::write(&store.path, serde_json::to_vec(&changed).unwrap()).unwrap();
+        assert!(store.load().unwrap().account_token.is_empty());
     }
 
     #[test]

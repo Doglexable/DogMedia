@@ -32,7 +32,12 @@ export function mediaKind(mimeType = "") {
 }
 
 export function shouldCreateVariant(kind, source, preset) {
-  if (kind === "audio") return Number(source.bitrate || 0) > preset.bitrate;
+  if (kind === "audio") {
+    // Standard users cannot stream the original. Keep one playable rendition
+    // even when the source is already below every preset ceiling.
+    return preset.bitrate === ENCODING_PRESETS.audio.low.bitrate
+      || Number(source.audioBitrate || source.bitrate || 0) >= preset.bitrate;
+  }
   if (kind === "video") {
     return Number(source.height || 0) > preset.height || Number(source.bitrate || 0) > preset.bitrate;
   }

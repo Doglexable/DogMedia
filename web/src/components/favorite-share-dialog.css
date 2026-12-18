@@ -1,0 +1,19 @@
+.favorite-share-overlay { position: fixed; inset: 0; z-index: 1200; display: grid; place-items: center; padding: 16px; background: #000b; }
+.favorite-share-dialog { width: min(100%, 520px); max-height: min(calc(100dvh - 32px), 780px); overflow: auto; overscroll-behavior: contain; border: 1px solid var(--card-border); border-radius: 16px; background: var(--card-bg); color: var(--text); box-shadow: 0 26px 80px #0008; }
+.favorite-share-dialog header { display: flex; align-items: start; justify-content: space-between; padding: 20px 22px; border-bottom: 1px solid var(--card-border); }
+.favorite-share-dialog header p { margin: 0 0 4px; color: var(--primary); font-size: 11px; text-transform: uppercase; font-weight: 800; letter-spacing: .14em; }
+.favorite-share-dialog header h2 { margin: 0; font-size: 20px; }
+.favorite-share-dialog button { border: 1px solid var(--card-border); border-radius: 8px; background: var(--bg); color: var(--text); padding: 8px 11px; cursor: pointer; font-weight: 700; }
+.favorite-share-dialog button:hover:not(:disabled) { border-color: var(--primary); }
+.favorite-share-dialog button:disabled { opacity: .5; cursor: wait; }
+.favorite-share-content { display: flex; flex-direction: column; gap: 14px; padding: 20px 22px; }
+.favorite-share-content > p:first-child { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.5; }
+.favorite-share-row { display: flex; justify-content: space-between; align-items: center; gap: 14px; border: 1px solid var(--card-border); border-radius: 10px; padding: 12px; }
+.favorite-share-row > div { display: flex; flex-direction: column; gap: 3px; }
+.favorite-share-row strong { font-size: 13px; }
+.favorite-share-row small, .favorite-share-hint { color: var(--muted); font-size: 12px; line-height: 1.4; }
+.favorite-share-row span, .favorite-share-revoke { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
+.favorite-share-dialog label { display: flex; flex-direction: column; gap: 6px; color: var(--muted); font-size: 12px; font-weight: 700; }
+.favorite-share-dialog input, .favorite-share-dialog textarea { width: 100%; box-sizing: border-box; border: 1px solid var(--card-border); border-radius: 8px; background: var(--bg); color: var(--text); padding: 10px; font: 12px ui-monospace, monospace; }
+.favorite-share-status { margin: 0; color: var(--primary); font-size: 12px; }
+.favorite-share-revoke { border-top: 1px solid var(--card-border); padding-top: 14px; color: var(--muted); font-size: 12px; }

@@ -7,6 +7,7 @@ import { faLanguage } from "@fortawesome/free-solid-svg-icons/faLanguage";
 import { faCloudArrowDown } from "@fortawesome/free-solid-svg-icons/faCloudArrowDown";
 import { faMusic } from "@fortawesome/free-solid-svg-icons/faMusic";
 import { api } from "../../api";
+import { useModalScrollLock } from "../../utils/modal-scroll-lock";
 
 export function formatSecondsToTimestamp(sec) {
   if (!Number.isFinite(sec) || sec < 0) return "00:00.00";
@@ -328,6 +329,7 @@ const styles = {
 };
 
 export default function LyricsEditorModal({ isOpen, media, onClose, onSaved }) {
+  useModalScrollLock(isOpen);
   const [activeTab, setActiveTab] = useState("segments");
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);

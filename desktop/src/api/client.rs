@@ -186,6 +186,18 @@ impl ApiClient {
         Ok(())
     }
 
+    pub async fn logout_account_session(&self) -> Result<(), ApiError> {
+        self.raw(
+            HttpMethod::Post,
+            "api/auth/logout",
+            None::<&()>,
+            None,
+            Duration::from_secs(5),
+        )
+        .await?;
+        Ok(())
+    }
+
     pub fn base_url(&self) -> &ServerUrl {
         &self.base_url
     }

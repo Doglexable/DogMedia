@@ -1,8 +1,9 @@
 import { createReadStream, createWriteStream } from "fs";
-import { appendFile, mkdir, open, readFile, rename, rm, stat, writeFile } from "fs/promises";
+import { appendFile, mkdir, open, readFile, rename, rm, stat, utimes, writeFile } from "fs/promises";
 import { join } from "path";
 import { randomUUID } from "crypto";
 import { pipeline } from "stream/promises";
+import { withActiveUpload } from "../upload-cleanup.js";
 
 const DATA_DIR = process.env.DATA_DIR || "data";
 const CHUNK_SIZE = 512 * 1024;
@@ -70,72 +71,80 @@ export default async function mobileReleaseRoutes(fastify, options = {}) {
   fastify.post("/uploads/:uploadId/chunks", async (request, reply) => {
     if (request.accessTier < 100) return reply.code(403).send({ error: "Insufficient tier" });
     if (!validUploadId(request.params.uploadId)) return reply.code(400).send({ error: "Invalid upload ID" });
-    const uploadDir = join(paths.uploads, request.params.uploadId);
-    let manifest;
-    try {
-      manifest = JSON.parse(await readFile(join(uploadDir, "manifest.json"), "utf8"));
-    } catch {
-      return reply.code(404).send({ error: "Upload not found" });
-    }
-    const part = await request.file({ limits: { fileSize: CHUNK_SIZE + 1024 } });
-    const index = Number.parseInt(part?.fields?.index?.value, 10);
-    if (!part || !Number.isInteger(index) || index < 0 || index >= manifest.totalChunks) {
-      if (part?.file) {
-        part.file.resume();
+    const uploadId = request.params.uploadId;
+    return withActiveUpload(uploadId, async () => {
+      const uploadDir = join(paths.uploads, uploadId);
+      let manifest;
+      try {
+        manifest = JSON.parse(await readFile(join(uploadDir, "manifest.json"), "utf8"));
+      } catch {
+        return reply.code(404).send({ error: "Upload not found" });
       }
-      return reply.code(400).send({ error: "Invalid upload chunk" });
-    }
-    await pipeline(part.file, createWriteStream(join(uploadDir, `${index}.part`)));
-    return { ok: true, index };
+      const part = await request.file({ limits: { fileSize: CHUNK_SIZE + 1024 } });
+      const index = Number.parseInt(part?.fields?.index?.value, 10);
+      if (!part || !Number.isInteger(index) || index < 0 || index >= manifest.totalChunks) {
+        if (part?.file) {
+          part.file.resume();
+        }
+        return reply.code(400).send({ error: "Invalid upload chunk" });
+      }
+      await pipeline(part.file, createWriteStream(join(uploadDir, `${index}.part`)));
+      const now = new Date();
+      await utimes(uploadDir, now, now);
+      return { ok: true, index };
+    });
   });
 
   fastify.post("/uploads/:uploadId/complete", async (request, reply) => {
     if (request.accessTier < 100) return reply.code(403).send({ error: "Insufficient tier" });
     if (!validUploadId(request.params.uploadId)) return reply.code(400).send({ error: "Invalid upload ID" });
-    const uploadDir = join(paths.uploads, request.params.uploadId);
-    let manifest;
-    try {
-      manifest = JSON.parse(await readFile(join(uploadDir, "manifest.json"), "utf8"));
-    } catch {
-      return reply.code(404).send({ error: "Upload not found" });
-    }
-    const assembled = join(uploadDir, "release.apk.part");
-    await writeFile(assembled, Buffer.alloc(0));
-    for (let index = 0; index < manifest.totalChunks; index += 1) {
-      let chunk;
+    const uploadId = request.params.uploadId;
+    return withActiveUpload(uploadId, async () => {
+      const uploadDir = join(paths.uploads, uploadId);
+      let manifest;
       try {
-        chunk = await readFile(join(uploadDir, `${index}.part`));
+        manifest = JSON.parse(await readFile(join(uploadDir, "manifest.json"), "utf8"));
       } catch {
-        return reply.code(409).send({ error: `Missing upload chunk ${index}` });
+        return reply.code(404).send({ error: "Upload not found" });
       }
-      await appendFile(assembled, chunk);
-    }
-    const assembledStats = await stat(assembled);
-    if (Number(assembledStats.size) !== Number(manifest.size)) {
-      return reply.code(400).send({ error: "Uploaded APK size verification failed" });
-    }
-    const apkFile = await open(assembled, "r");
-    const signature = Buffer.alloc(4);
-    try {
-      await apkFile.read(signature, 0, signature.length, 0);
-    } finally {
-      await apkFile.close();
-    }
-    if (!signature.equals(Buffer.from([0x50, 0x4b, 0x03, 0x04]))) {
-      await rm(assembled, { force: true });
-      return reply.code(400).send({ error: "Uploaded file is not a valid APK archive" });
-    }
-    await mkdir(paths.root, { recursive: true });
-    await rename(assembled, paths.apk);
-    const metadata = {
-      version: manifest.version,
-      filename: manifest.filename,
-      uploadedAt: new Date().toISOString(),
-      uploadedBy: request.clientIp || request.ip,
-    };
-    await writeFile(paths.metadata, JSON.stringify(metadata), "utf8");
-    await rm(uploadDir, { recursive: true, force: true });
-    return { available: true, ...metadata, size: manifest.size };
+      const assembled = join(uploadDir, "release.apk.part");
+      await writeFile(assembled, Buffer.alloc(0));
+      for (let index = 0; index < manifest.totalChunks; index += 1) {
+        let chunk;
+        try {
+          chunk = await readFile(join(uploadDir, `${index}.part`));
+        } catch {
+          return reply.code(409).send({ error: `Missing upload chunk ${index}` });
+        }
+        await appendFile(assembled, chunk);
+      }
+      const assembledStats = await stat(assembled);
+      if (Number(assembledStats.size) !== Number(manifest.size)) {
+        return reply.code(400).send({ error: "Uploaded APK size verification failed" });
+      }
+      const apkFile = await open(assembled, "r");
+      const signature = Buffer.alloc(4);
+      try {
+        await apkFile.read(signature, 0, signature.length, 0);
+      } finally {
+        await apkFile.close();
+      }
+      if (!signature.equals(Buffer.from([0x50, 0x4b, 0x03, 0x04]))) {
+        await rm(assembled, { force: true });
+        return reply.code(400).send({ error: "Uploaded file is not a valid APK archive" });
+      }
+      await mkdir(paths.root, { recursive: true });
+      await rename(assembled, paths.apk);
+      const metadata = {
+        version: manifest.version,
+        filename: manifest.filename,
+        uploadedAt: new Date().toISOString(),
+        uploadedBy: request.clientIp || request.ip,
+      };
+      await writeFile(paths.metadata, JSON.stringify(metadata), "utf8");
+      await rm(uploadDir, { recursive: true, force: true });
+      return { available: true, ...metadata, size: manifest.size };
+    });
   });
 
   fastify.delete("/uploads/:uploadId", async (request, reply) => {

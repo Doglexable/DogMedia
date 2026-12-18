@@ -10,6 +10,7 @@ import { faMobileScreen } from "@fortawesome/free-solid-svg-icons/faMobileScreen
 import { faServer } from "@fortawesome/free-solid-svg-icons/faServer";
 import { faXmark } from "@fortawesome/free-solid-svg-icons/faXmark";
 import { apiUrl } from "../api";
+import { useModalScrollLock } from "../utils/modal-scroll-lock";
 import { APP_VERSION_LABEL } from "../version";
 import { NewLogoMark } from "./new-logo-mark";
 import "./site-footer.css";
@@ -122,22 +123,16 @@ function TwitterXIcon() {
 }
 
 function InfoModal({ infoKey, onClose }) {
+  useModalScrollLock(Boolean(MODAL_DATA[infoKey]));
   const data = MODAL_DATA[infoKey];
   const titleId = useId();
 
   useEffect(() => {
-    const root = document.documentElement;
-    const previousRootOverflow = root.style.overflow;
-    const previousOverflow = document.body.style.overflow;
-    root.style.overflow = "hidden";
-    document.body.style.overflow = "hidden";
     const handleKeyDown = (event) => {
       if (event.key === "Escape") onClose();
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => {
-      root.style.overflow = previousRootOverflow;
-      document.body.style.overflow = previousOverflow;
       window.removeEventListener("keydown", handleKeyDown);
     };
   }, [onClose]);

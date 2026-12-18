@@ -1,6 +1,8 @@
 export const ROBOTS_TXT_CONTENT = `User-agent: *
 Content-Signal: ai-train=no, search=yes, ai-input=no
 Disallow: /
+Allow: /share/likes/
+Allow: /dogmedia-mark-512.png
 `;
 
 export const APP_MARKDOWN_CONTENT = `# Dogmedia
@@ -24,7 +26,7 @@ Dogmedia is a private, self-hosted streaming platform designed for personal coll
 - **Privacy & Security**: Account-based authentication, Redis-backed sessions, role-based access control, and strict content boundary enforcement.
 
 ## Access Policy
-This is a private instance. All media streaming endpoints and personal library assets require valid account credentials and an active session.
+This is a private instance. Personal library assets require account credentials and an active session. Explicitly shared music reels and opted-in favorite previews are public through short-lived share sessions.
 
 - **Web Access**: Visit \`/\` in a standard web browser for the graphical client.
 - **API**: Endpoints are served under \`/api/\` (requires authentication).

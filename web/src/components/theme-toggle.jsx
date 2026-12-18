@@ -25,7 +25,7 @@ function applyThemeMode(mode) {
   localStorage.setItem("theme", mode);
 }
 
-export function ThemeToggle({ style, className }) {
+export function ThemeToggle({ style, className, showPrefix = true }) {
   const [mode, setMode] = useState(getStoredThemeMode);
 
   useEffect(() => {
@@ -63,7 +63,7 @@ export function ThemeToggle({ style, className }) {
       title={`Theme: ${mode}`}
     >
       <FontAwesomeIcon icon={mode === "light" ? faSun : mode === "dark" ? faMoon : faCircleHalfStroke} aria-hidden="true" />
-      <span>Theme: {mode[0].toUpperCase() + mode.slice(1)}</span>
+      <span>{showPrefix ? "Theme: " : ""}{mode[0].toUpperCase() + mode.slice(1)}</span>
     </button>
   );
 }

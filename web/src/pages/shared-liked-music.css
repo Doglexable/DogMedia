@@ -1,0 +1,35 @@
+.liked-share { --liked-accent: #e11d48; background: #111114; color: #f4f4f5; font-family: Inter, system-ui, sans-serif; }
+.liked-share--page { min-height: 100vh; padding: 48px 20px; box-sizing: border-box; }
+.liked-share--embed { min-height: 100vh; padding: 10px; box-sizing: border-box; }
+.liked-share-card { width: min(100%, 680px); margin: 0 auto; border: 1px solid #37373d; border-radius: 18px; overflow: hidden; background: #202024; box-shadow: 0 22px 70px #0005; }
+.liked-share--embed .liked-share-card { max-width: 100%; border-radius: 12px; box-shadow: none; }
+.liked-share-header { padding: 22px; background: radial-gradient(circle at 10% 0, #5d182a 0, #252126 48%, #202024 100%); }
+.liked-share-brand { display: flex; align-items: center; gap: 8px; color: #fff; font-weight: 800; font-size: 13px; }
+.liked-share-brand a { display: inline-flex; text-decoration: none; color: inherit; }
+.liked-share-brand .dm-new-logo-symbol { width: 28px; height: 28px; }
+.liked-share-heading { display: flex; align-items: center; gap: 16px; margin-top: 20px; }
+.liked-share-mark { width: 58px; height: 58px; flex: 0 0 58px; display: grid; place-items: center; border-radius: 14px; background: var(--liked-accent); color: white; font-size: 24px; }
+.liked-share-heading p { margin: 0 0 4px; color: #fb7185; font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: .14em; }
+.liked-share-heading h1 { margin: 0 0 5px; font-size: clamp(19px, 4vw, 28px); line-height: 1.15; }
+.liked-share-heading span { color: #b6b6bd; font-size: 12px; }
+.liked-share-tracks { list-style: none; margin: 0; padding: 0; max-height: min(62vh, 560px); overflow: auto; }
+.liked-share-track { display: grid; grid-template-columns: 28px 42px minmax(0, 1fr) 36px; gap: 12px; align-items: center; padding: 9px 18px; border-top: 1px solid #303037; }
+.liked-share-track--active { background: #e11d4815; }
+.liked-share-number { color: #92929c; font-size: 12px; font-variant-numeric: tabular-nums; }
+.liked-share-artwork { width: 42px; height: 42px; border-radius: 7px; display: grid; place-items: center; overflow: hidden; background: #33333a; color: #fb7185; }
+.liked-share-artwork img { width: 100%; height: 100%; object-fit: cover; }
+.liked-share-track-copy { min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.liked-share-track-copy strong, .liked-share-track-copy small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.liked-share-track-copy strong { font-size: 13px; }
+.liked-share-track-copy small { font-size: 11px; color: #a1a1aa; }
+.liked-share-play { width: 34px; height: 34px; border: 1px solid #4b4b53; border-radius: 50%; background: #33333b; color: #fff; cursor: pointer; }
+.liked-share-play:hover { background: var(--liked-accent); border-color: var(--liked-accent); }
+.liked-share-play:disabled { opacity: .5; cursor: wait; }
+.liked-share-message { padding: 35px 20px; color: #aaaab2; text-align: center; }
+.liked-share-message--error, .liked-share-playback-error { color: #fda4af; }
+.liked-share-playback-error { padding: 8px 18px; font-size: 12px; }
+.liked-share-footer { border-top: 1px solid #37373d; padding: 14px 22px; text-align: right; }
+.liked-share-footer a { color: #fb7185; text-decoration: none; font-size: 12px; font-weight: 800; }
+.liked-share--embed .liked-share-header { padding: 16px; }
+.liked-share--embed .liked-share-heading { margin-top: 14px; }
+@media (max-width: 420px) { .liked-share-track { grid-template-columns: 20px 38px minmax(0, 1fr) 32px; gap: 8px; padding-inline: 12px; } .liked-share-artwork { width: 38px; height: 38px; } }

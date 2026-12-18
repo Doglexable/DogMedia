@@ -581,6 +581,12 @@ prints conflicts and categories for which no usable cover could be found.
 | `GET /api/categories` | Account | Lists categories visible to your tier |
 | `GET /api/media` | Account | Lists media visible to your tier, including category folder metadata |
 | `GET /api/media/:id/stream` | Account | Streams file with Range support |
+| `GET/POST /api/stream-tokens` | Account | List or create read-only bot tokens (current password required to create) |
+| `DELETE /api/stream-tokens/:id` | Account | Revoke a bot token immediately |
+| `GET /api/bot/media` | Bot token | Search permitted media with `q` and `limit` |
+| `GET /api/bot/media/:id/stream` | Bot token | Stream permitted media with `quality` and Range support, without a playback session |
+| `GET /api/bot/albums` | Bot token | Paginated direct-audio folders with `id`, `name`, `path`, and `trackCount` |
+| `GET /api/bot/albums/:categoryId/tracks` | Bot token | Paginated direct audio tracks ordered by track number, then ID |
 | `POST /api/media` | Tier ≥ 100 | Upload media file (multipart) |
 | `PUT /api/media/:id` | Tier ≥ 100 | Update media metadata |
 | `DELETE /api/media/:id` | Tier ≥ 100 | Delete media |
@@ -605,16 +611,34 @@ prints conflicts and categories for which no usable cover could be found.
 | `GET /api/likes` | Account | List the current account's liked music |
 | `PUT /api/likes/:mediaId` | Account | Like an accessible audio item |
 | `DELETE /api/likes/:mediaId` | Account | Remove an audio item from likes |
-| `GET /api/likes/share` | Account | Check whether secret-link sharing is enabled |
-| `POST /api/likes/share` | Account | Generate or rotate a titles-only secret link |
+| `GET /api/likes/share` | Account | Read favorites share and preview status |
+| `POST /api/likes/share` | Account | Generate or rotate a favorites share link; preview resets to off |
+| `PATCH /api/likes/share` | Account | Opt in or out of public 30-second previews |
 | `DELETE /api/likes/share` | Account | Revoke the current secret link |
-| `GET /api/public/liked-music/:token` | Public token | Read shared music titles only |
+| `GET /api/public/liked-music/:token` | Public token | Read shared favorite tracks and display metadata |
+| `POST /api/public/liked-music/:token/preview-session` | Public token | Create a short preview session for one liked track |
+| `GET /api/public/liked-music/preview/:sessionId` | Public session | Stream a 30-second MP3 preview with Range support |
+| `GET /share/likes/:token` | Public token | Server-rendered favorite card with social metadata |
+| `GET /embed/likes/:token` | Public token | Embeddable favorite music widget |
 | `POST /api/playback/event` | Account | Log play/pause/end/skip event and update active session |
 | `POST /api/playback/active` | Account | Update now-playing state without adding a Wrapped event |
 | `GET /api/playback/active` | Account | Return the caller's active playback session for hard-refresh restore |
 | `GET /api/playback/resume/:mediaId` | Account | Get saved resume position |
 | `GET /api/playback/now-playing` | Tier ≥ 100 | Active sessions across server |
 | `GET /api/playback/wrapped` | Tier ≥ 100 | Aggregated stats + timeline |
+
+Create a bot token in **Profile → Security → Bot stream tokens** after running migration `035_stream_tokens.sql`. Copy the token once and store it as a bot environment variable. For example:
+
+```bash
+curl -H "Authorization: Bearer $DOGMEDIA_BOT_TOKEN" 'https://your-host/api/bot/media?q=track'
+curl -H "Authorization: Bearer $DOGMEDIA_BOT_TOKEN" -H 'Range: bytes=0-65535' 'https://your-host/api/bot/media/17/stream?quality=ori'
+```
+
+Use `quality=ori` only when the token owner's tier permits original audio or video. Bot tokens cannot modify media or use playback, queue, and account APIs. A password reset or role change invalidates existing bot tokens.
+
+After migration `036_liked_music_embed.sql`, favorite collections can be shared from the **Favorites → Share favorites** button in the web app. The link shows titles, artists, and available artwork. Preview audio is off until the owner explicitly enables it. The share page has Open Graph metadata; the iframe version accepts framing from HTTPS sites. Share tokens are shown only when created or rotated. Rotating or revoking the link invalidates old preview sessions. Set `PFS_PUBLIC_BASE_URL` to the public HTTPS origin when the server cannot infer it from proxy headers.
+
+To load a whole album, request `/api/bot/albums?q=Greatest%20Hits&limit=50`, choose the folder by its `id` and `path`, then request `/api/bot/albums/ID/tracks?limit=50`. Both responses include `nextCursor`; repeat the same request with `cursor=nextCursor` until it is `null`. Each track includes `streamUrl`. Album `trackCount` counts only audio files directly in that folder. Track order is `trackOrder` ascending, missing numbers last, then `id` ascending. The bot maintains its own queue.
 
 ## Frontend
 
@@ -779,7 +803,7 @@ rm -rf pfs-sdk/
 ## Security notes
 
 - Media files stored under `data/media/` (gitignored, bind-mounted by Podman)
-- Private API access requires an account session
+- Private API access requires an account session; `/api/bot/media` and `/api/bot/media/:id/stream` accept only a read-only bot token in the `Authorization` header
 - Streaming uses `Range` headers for seeking — no pre-signed URLs
 - The administrator is seeded by migration from local environment variables
 - Apache sanitizes and forwards the client address; Nginx accepts forwarded

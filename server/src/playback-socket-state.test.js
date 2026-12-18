@@ -81,8 +81,11 @@ describe("playback socket dashboard and resume state", () => {
   it("sends admin now-playing snapshots on subscription, changes, and expiry without exposing them to standard users", async () => {
     const redis = createRedis();
     const identity = "192.0.2.1:viewer";
+    const ownIdentity = `192.0.2.1:${"v".repeat(32)}`;
     redis.values.set(`playback:active:${identity}`, JSON.stringify({ mediaId: 17, action: "play", position: 12, duration: 90, userId: 7, timestamp: new Date().toISOString() }));
     redis.scores.set(identity, Date.now() + 30_000);
+    redis.values.set(`playback:active:${ownIdentity}`, JSON.stringify({ mediaId: 17, action: "play", position: 5, duration: 90, userId: 7, timestamp: new Date().toISOString() }));
+    redis.scores.set(ownIdentity, Date.now() + 30_000);
     const app = await createApp(redis);
     let admin;
     let standard;
@@ -98,6 +101,7 @@ describe("playback socket dashboard and resume state", () => {
       expect(admin.events.find((event) => event.type === "now-playing.state")?.sessions).toMatchObject([
         { mediaId: 17, title: "Track 17", username: "admin", action: "play" },
       ]);
+      expect(admin.events.find((event) => event.type === "now-playing.state")?.sessions[0].ip).toBe(identity);
 
       redis.values.set(`playback:active:${identity}`, JSON.stringify({ mediaId: 17, action: "pause", position: 20, duration: 90, userId: 7, timestamp: new Date().toISOString() }));
       await app.playbackSocketHub.notify();

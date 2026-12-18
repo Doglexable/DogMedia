@@ -17,6 +17,7 @@ import {
 import { ensureArtworkPalette, sharePaletteAccent } from "../artwork-palette.js";
 import { isAllowedMediaBrowserRequest } from "../media-request-boundary.js";
 import { enqueueEncodingQuality, retryFailedEncoding } from "../encoding-queue.js";
+import { createEncodingAvailability } from "../encoding-availability.js";
 import { enqueueMediaFinalization } from "../media-finalization-queue.js";
 import { withActiveUpload } from "../upload-cleanup.js";
 import { cleanupOrphanMediaFiles } from "../media-cleanup.js";
@@ -79,7 +80,7 @@ const MEDIA_ENCODING_FIELDS = `
     SELECT jsonb_object_agg(variant.quality, jsonb_build_object(
       'status', variant.status, 'attempts', variant.attempts, 'error', variant.last_error,
       'bitrate', variant.bitrate, 'width', variant.width, 'height', variant.height,
-      'progress', variant.progress_percent
+      'progress', variant.progress_percent, 'filePath', variant.file_path
     ))
     FROM media_encoding_variants variant
     WHERE variant.media_id = m.id AND variant.source_version = m.source_version
@@ -600,6 +601,39 @@ export async function processChunkedMediaUpload({ fastify, log, uploadId }) {
 export default async function (fastify, options = {}) {
   const scanMediaTags = options.probeMediaTags || probeMediaTags;
   const dataDir = options.dataDir || DATA_DIR;
+  const availability = createEncodingAvailability({ dataDir, pg: fastify.pg, redis: fastify.redis, log: fastify.log });
+  async function verifiedMediaRows(rows, accessTier) {
+    const output = [];
+    for (let offset = 0; offset < rows.length; offset += 8) {
+      const batch = await Promise.all(rows.slice(offset, offset + 8).map(async (row) => {
+        const statuses = row.encoding_status || {};
+        const advertised = Array.isArray(row.available_qualities) ? row.available_qualities : [];
+        const available = [];
+        for (const quality of advertised) {
+          const variant = statuses[quality];
+          if (quality !== "ori" && variant) {
+            const ready = await availability.check({ mediaId: row.id, sourceVersion: row.source_version, quality, filePath: variant.filePath });
+            if (!ready) {
+              variant.status = "queued";
+              variant.error = "Encoded file missing or empty";
+              continue;
+            }
+          }
+          if (quality === "ori" && row.file_path && (accessTier >= ORIGINAL_QUALITY_MIN_TIER || row.mime_type?.startsWith("image/"))) {
+            const ready = await availability.check({ mediaId: row.id, sourceVersion: row.source_version, quality, filePath: row.file_path }, { repair: false });
+            if (!ready) continue;
+          }
+          available.push(quality);
+        }
+        for (const variant of Object.values(statuses)) {
+          if (variant && typeof variant === "object") delete variant.filePath;
+        }
+        return { ...row, available_qualities: available, encoding_status: statuses };
+      }));
+      output.push(...batch);
+    }
+    return output;
+  }
   const allowedOrigins = options.allowedOrigins || new Set();
   fastify.addHook("onRequest", async (request, reply) => {
     if (!isAllowedMediaBrowserRequest(request, allowedOrigins)) {
@@ -656,7 +690,7 @@ export default async function (fastify, options = {}) {
     query += ` LIMIT $${params.length - 1} OFFSET $${params.length}`;
 
     const { rows } = await fastify.pg.query(query, params);
-    return rows;
+    return verifiedMediaRows(rows, request.accessTier);
   });
 
   fastify.get("/browse", async (request, reply) => {
@@ -702,12 +736,18 @@ export default async function (fastify, options = {}) {
       const escapedSearch = search.replace(/[\\%_]/g, "\\$&");
       params.push(`%${escapedSearch}%`);
       const searchParamIndex = params.length;
-      clauses.push(`(
-        lower(coalesce(m.title, '') || ' ' || coalesce(m.artists, '') || ' ' || coalesce(m.description, '')) LIKE lower($${searchParamIndex}) ESCAPE '\\'
-        OR m.category_id IN (
+      // Materialize category matches before joining media so both trigram indexes
+      // remain usable; the outer accessible-category join still enforces access.
+      clauses.push(`m.id IN (
+        WITH matching_categories AS MATERIALIZED (
           SELECT id FROM categories
           WHERE lower(name) LIKE lower($${searchParamIndex}) ESCAPE '\\'
         )
+        SELECT id FROM media_assets
+        WHERE lower(coalesce(title, '') || ' ' || coalesce(artists, '') || ' ' || coalesce(description, '')) LIKE lower($${searchParamIndex}) ESCAPE '\\'
+        UNION
+        SELECT media.id FROM matching_categories category
+        JOIN media_assets media ON media.category_id = category.id
       )`);
     }
     if (cursor) {
@@ -743,7 +783,7 @@ export default async function (fastify, options = {}) {
       params
     );
     const hasMore = rows.length > parsedLimit;
-    const items = rows.slice(0, parsedLimit);
+    const items = await verifiedMediaRows(rows.slice(0, parsedLimit), request.accessTier);
     return {
       items,
       nextCursor: hasMore && items.length ? encodeBrowseCursor(items.at(-1)) : null,
@@ -772,7 +812,7 @@ export default async function (fastify, options = {}) {
     if (rows.length === 0) {
       return reply.code(404).send({ error: "Not found" });
     }
-    return rows[0];
+    return (await verifiedMediaRows(rows, request.accessTier))[0];
   });
 
   fastify.post("/", async (request, reply) => {
@@ -1469,24 +1509,47 @@ export default async function (fastify, options = {}) {
     }
     const { rows } = await fastify.pg.query(
       `${ACCESSIBLE_CATEGORY_TREE_SQL}
-       SELECT m.id, m.source_version, m.mime_type,
+       SELECT m.id, m.source_version, m.mime_type, m.file_path,
          COALESCE(jsonb_object_agg(v.quality, jsonb_build_object(
-           'status', v.status, 'progress', v.progress_percent, 'attempts', v.attempts, 'error', v.last_error
+           'status', v.status, 'progress', v.progress_percent, 'attempts', v.attempts, 'error', v.last_error,
+           'filePath', v.file_path
          )) FILTER (WHERE v.quality IS NOT NULL), '{}'::jsonb) AS variants
        FROM media_assets m
        JOIN accessible_categories ac ON ac.id = m.category_id
        LEFT JOIN media_encoding_variants v ON v.media_id = m.id AND v.source_version = m.source_version
        WHERE m.id = $2
-       GROUP BY m.id, m.source_version, m.mime_type`,
+       GROUP BY m.id, m.source_version, m.mime_type, m.file_path`,
       [request.accessTier, parsedId]
     );
     if (!rows.length) return reply.code(404).send({ error: "Not found" });
     const row = rows[0];
+    const variants = row.variants || {};
+    const availableQualities = [];
+    for (const quality of ENCODED_QUALITIES) {
+      const variant = variants[quality];
+      if (variant?.status === "ready") {
+        const ready = await availability.check({ mediaId: row.id, sourceVersion: row.source_version, quality, filePath: variant.filePath }, { force: true });
+        if (ready) availableQualities.push(quality);
+        else {
+          variant.status = "queued";
+          variant.error = "Encoded file missing or empty";
+        }
+      }
+    }
+    for (const variant of Object.values(variants)) {
+      if (variant && typeof variant === "object") delete variant.filePath;
+    }
+    if (row.mime_type?.startsWith("image/") || request.accessTier >= ORIGINAL_QUALITY_MIN_TIER) {
+      if (await availability.check({ mediaId: row.id, sourceVersion: row.source_version, quality: "ori", filePath: row.file_path }, { force: true, repair: false })) {
+        availableQualities.push("ori");
+      }
+    }
     return {
       mediaId: Number(row.id),
       sourceVersion: Number(row.source_version),
       mimeType: row.mime_type,
-      variants: row.variants || {},
+      variants,
+      availableQualities,
       statusUrl: `/api/media/${row.id}/encoding/status`,
     };
   });
@@ -1545,6 +1608,7 @@ export default async function (fastify, options = {}) {
     let actualQuality = "ori";
     let selectedPath = media.file_path;
     let selectedMime = media.mime_type;
+    let fileStats;
     if (requestedQuality !== "ori") {
       const { rows: variants } = await fastify.pg.query(
         `SELECT quality, file_path, mime_type FROM media_encoding_variants
@@ -1552,11 +1616,27 @@ export default async function (fastify, options = {}) {
            AND quality = ANY($3::text[])`,
         [id, media.source_version, ENCODED_QUALITIES]
       );
-      actualQuality = selectActualQuality(requestedQuality, variants.map((variant) => variant.quality));
-      const selected = variants.find((variant) => variant.quality === actualQuality);
-      if (selected) {
-        selectedPath = selected.file_path;
-        selectedMime = selected.mime_type;
+      const remaining = new Map(variants.map((variant) => [variant.quality, variant]));
+      while (remaining.size) {
+        const candidateQuality = selectActualQuality(requestedQuality, [...remaining.keys()]);
+        const candidate = remaining.get(candidateQuality);
+        if (!candidate) break;
+        remaining.delete(candidateQuality);
+        const ready = await availability.check({ mediaId: id, sourceVersion: media.source_version, quality: candidateQuality, filePath: candidate.file_path }, { force: true });
+        if (!ready) continue;
+        try {
+          const candidateStats = await stat(resolve(dataDir, candidate.file_path));
+          if (!candidateStats.isFile() || candidateStats.size === 0) continue;
+          const handle = await open(resolve(dataDir, candidate.file_path), "r");
+          await handle.close();
+          actualQuality = candidateQuality;
+          selectedPath = candidate.file_path;
+          selectedMime = candidate.mime_type;
+          fileStats = candidateStats;
+          break;
+        } catch {
+          // The file disappeared after validation; try another rendition.
+        }
       }
     }
     const protectedMedia = media.mime_type?.startsWith("audio/") || media.mime_type?.startsWith("video/");
@@ -1583,22 +1663,11 @@ export default async function (fastify, options = {}) {
         retryAfter: 5,
       });
     }
-    const filePath = join(dataDir, selectedPath);
-
-    let fileStats;
-    try {
-      fileStats = await stat(filePath);
-    } catch {
-      if (actualQuality === "ori") return reply.code(404).send({ error: "File not found on disk" });
-      if (protectedMedia && request.accessTier < ORIGINAL_QUALITY_MIN_TIER) {
-        await enqueueEncodingQuality({ pg: fastify.pg, redis: fastify.redis, mediaId: id, sourceVersion: media.source_version, quality: requestedQuality });
-        return reply.code(409).send({ code: "ENCODING_NOT_READY", error: "A protected encoded rendition is not ready", quality: requestedQuality, statusUrl: `/api/media/${id}/encoding/status`, retryAfter: 5 });
-      }
-      actualQuality = "ori";
-      selectedPath = media.file_path;
-      selectedMime = media.mime_type;
+    if (!fileStats) {
       try {
-        fileStats = await stat(join(dataDir, selectedPath));
+        const originalReady = await availability.check({ mediaId: id, sourceVersion: media.source_version, quality: "ori", filePath: selectedPath }, { force: true, repair: false });
+        if (!originalReady) return reply.code(404).send({ error: "File not found on disk" });
+        fileStats = await stat(resolve(dataDir, selectedPath));
       } catch {
         return reply.code(404).send({ error: "File not found on disk" });
       }
