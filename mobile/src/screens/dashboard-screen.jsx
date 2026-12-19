@@ -23,6 +23,8 @@ function getGreeting() {
 }
 
 const mediaKeyExtractor = (item) => String(item.id);
+const BROWSE_TYPES = ["all", "audio", "video", "photo"];
+const BROWSE_TYPE_LABELS = { all: "All", audio: "Music", video: "Video", photo: "Photos" };
 
 function orderMediaByIds(ids = [], byId, fallbackItems, limit = 12) {
   const seen = new Set();
@@ -102,6 +104,7 @@ export function DashboardScreen({ navigation }) {
   const [media, setMedia] = useState([]);
   const [categories, setCategories] = useState([]);
   const [selectedCategory, setSelectedCategory] = useState(null);
+  const [mediaType, setMediaType] = useState("all");
   const [summary, setSummary] = useState(null);
   const [search, setSearch] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
@@ -164,6 +167,7 @@ export function DashboardScreen({ navigation }) {
     const params = new URLSearchParams({ limit: "50", view: "all" });
     if (selectedCategory) params.set("category_id", String(selectedCategory));
     if (debouncedSearch) params.set("q", debouncedSearch);
+    if (mediaType !== "all") params.set("type", mediaType);
     setLoadingMore(false);
     setMediaLoading(true);
     setMedia([]);
@@ -185,7 +189,7 @@ export function DashboardScreen({ navigation }) {
           setMediaLoading(false);
         }
       });
-  }, [debouncedSearch, selectedCategory]);
+  }, [debouncedSearch, mediaType, selectedCategory]);
 
   const loadMore = useCallback(() => {
     if (!nextCursor) return;
@@ -195,6 +199,7 @@ export function DashboardScreen({ navigation }) {
     const params = new URLSearchParams({ limit: "50", view: "all", cursor: nextCursor });
     if (selectedCategory) params.set("category_id", String(selectedCategory));
     if (debouncedSearch) params.set("q", debouncedSearch);
+    if (mediaType !== "all") params.set("type", mediaType);
     setLoadingMore(true);
     apiJson(`/api/media/browse?${params.toString()}`)
       .then((data) => {
@@ -212,7 +217,7 @@ export function DashboardScreen({ navigation }) {
         const stillPaging = gate.finishPage(ticket);
         setLoadingMore(stillPaging);
       });
-  }, [debouncedSearch, nextCursor, selectedCategory]);
+  }, [debouncedSearch, mediaType, nextCursor, selectedCategory]);
 
   const loadSummary = useCallback((signal) => {
     const params = new URLSearchParams({ view: "all" });
@@ -236,6 +241,12 @@ export function DashboardScreen({ navigation }) {
   }, [loadMedia, loadSummary]);
 
   const visibleMedia = media;
+  const visualLayout = mediaType === "video" || mediaType === "photo";
+  const gridColumns = visualLayout ? (windowWidth >= 680 ? 3 : 2) : 1;
+  const gridCardStyle = useMemo(
+    () => [styles.browseGridCard, { width: (windowWidth - spacing.lg * 2 - spacing.sm * (gridColumns - 1)) / gridColumns }],
+    [gridColumns, styles.browseGridCard, windowWidth],
+  );
 
   const browseTitle = useMemo(
     () => getBrowseSectionTitle({
@@ -314,13 +325,13 @@ export function DashboardScreen({ navigation }) {
   const renderMediaRow = useCallback(({ index, item }) => {
     const isCurrent = Number(currentMediaId) === Number(item.id);
     return (
-      <View style={styles.browseRowCard}>
+      <View style={visualLayout ? gridCardStyle : styles.browseRowCard}>
         <MediaCard
           index={index + 1}
           isCurrent={isCurrent}
           isPaused={isCurrent && isPaused}
           item={item}
-          layout="row"
+          layout={visualLayout ? mediaType : "row"}
           liked={player.likedIds.has(Number(item.id))}
           onPlayNext={player.playNext}
           onPress={play}
@@ -329,13 +340,16 @@ export function DashboardScreen({ navigation }) {
         />
       </View>
     );
-  }, [currentMediaId, isPaused, play, player.addToQueue, player.likedIds, player.playNext, styles.browseRowCard, toggleLike]);
+  }, [currentMediaId, isPaused, play, player.addToQueue, player.likedIds, player.playNext, styles.browseRowCard, gridCardStyle, toggleLike, visualLayout, mediaType]);
 
   return (
     <View style={styles.screen}>
       <FlatList
+        key={`${mediaType}-${gridColumns}`}
         contentContainerStyle={styles.content}
         data={visibleMedia}
+        numColumns={gridColumns}
+        columnWrapperStyle={visualLayout ? styles.browseGridRow : undefined}
         initialNumToRender={6}
         keyExtractor={mediaKeyExtractor}
         maxToRenderPerBatch={4}
@@ -404,7 +418,7 @@ export function DashboardScreen({ navigation }) {
             ) : null}
 
             {/* Spotify 2-Column Quick Access Grid */}
-            {!debouncedSearch && quickAccess.length > 0 && (
+            {mediaType === "all" && !debouncedSearch && quickAccess.length > 0 && (
               <View style={styles.section}>
                 <QuickAccessGrid
                   currentMediaId={currentMediaId}
@@ -416,16 +430,27 @@ export function DashboardScreen({ navigation }) {
             )}
 
             {/* Featured Spotlight Card */}
-            {!debouncedSearch && featured && (
+            {mediaType === "all" && !debouncedSearch && featured && (
               <Featured colors={colors} item={featured} onPlay={play} styles={styles} />
             )}
 
             {/* Browse Section Header & Track List Header */}
-            {visibleMedia.length > 0 && (
+            {(
               <View style={styles.browseSectionHeader}>
                 <View style={styles.browseHeader}>
                   <Text style={styles.sectionTitle}>{browseTitle}</Text>
-                  {selectedCategory ? (
+                  <Pressable
+                    accessibilityLabel={`Media type: ${BROWSE_TYPE_LABELS[mediaType]}. Tap to change`}
+                    accessibilityRole="button"
+                    onPress={() => setMediaType(BROWSE_TYPES[(BROWSE_TYPES.indexOf(mediaType) + 1) % BROWSE_TYPES.length])}
+                    style={styles.browseTypeButton}
+                  >
+                    <Ionicons color={colors.primary} name="swap-horizontal" size={15} />
+                    <Text style={styles.browseTypeLabel}>{BROWSE_TYPE_LABELS[mediaType]}</Text>
+                  </Pressable>
+                </View>
+                {selectedCategory && (mediaType === "all" || mediaType === "audio") ? (
+                  <View style={styles.folderActionRow}>
                     <Pressable
                       accessibilityLabel="Favorite all tracks in folder"
                       accessibilityRole="button"
@@ -438,15 +463,15 @@ export function DashboardScreen({ navigation }) {
                       <Ionicons color={colors.primary} name="heart" size={14} />
                       <Text style={styles.favoriteFolderText}>Favorite folder</Text>
                     </Pressable>
-                  ) : null}
-                </View>
+                  </View>
+                ) : null}
 
                 {/* Web-aligned Track List Column Header */}
-                <View style={styles.trackListHeader}>
+                {!visualLayout && <View style={styles.trackListHeader}>
                   <Text style={styles.trackListColIndex}>#</Text>
                   <Text style={styles.trackListColTitle}>TITLE</Text>
                   <Ionicons color={colors.muted} name="time-outline" size={14} style={styles.trackListColDuration} />
-                </View>
+                </View>}
               </View>
             )}
           </View>
@@ -635,6 +660,13 @@ const makeStyles = (colors, shadow, isCompact) =>
       alignItems: "center",
       justifyContent: "space-between",
     },
+    browseTypeButton: {
+      flexDirection: "row", alignItems: "center", gap: spacing.xs,
+      minHeight: 38, paddingHorizontal: spacing.sm, borderRadius: radii.full,
+      backgroundColor: alpha(colors.primary, 0.12),
+    },
+    browseTypeLabel: { color: colors.primary, fontSize: 12, fontWeight: "800" },
+    folderActionRow: { alignItems: "flex-end" },
     favoriteFolderButton: {
       flexDirection: "row",
       alignItems: "center",
@@ -679,6 +711,13 @@ const makeStyles = (colors, shadow, isCompact) =>
     },
     browseRowCard: {
       marginBottom: spacing.xs,
+    },
+    browseGridRow: {
+      gap: spacing.sm,
+    },
+    browseGridCard: {
+      minWidth: 0,
+      marginBottom: spacing.md,
     },
     loadingMore: {
       paddingVertical: spacing.lg,

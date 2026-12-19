@@ -362,6 +362,7 @@ mod tests {
             description: None,
             duration: Some(215.25),
             mime_type: Some(mime_type.into()),
+            playback_status: None,
             category_id: Some(CategoryId::new(1)),
             category_name: Some("Showbiz".into()),
             category_path: Some("Music / Muse / Showbiz".into()),

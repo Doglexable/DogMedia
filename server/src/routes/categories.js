@@ -130,7 +130,7 @@ export default async function (fastify, options = {}) {
        FROM category_tree
        LEFT JOIN (SELECT parent_id, COUNT(*)::int AS child_count FROM categories GROUP BY parent_id) cc
          ON cc.parent_id = category_tree.id
-       LEFT JOIN (SELECT category_id, COUNT(*)::int AS media_count FROM media_assets GROUP BY category_id) mc
+       LEFT JOIN (SELECT category_id, COUNT(*)::int AS media_count FROM media_assets WHERE playback_status = 'ready' OR $1 >= 100 GROUP BY category_id) mc
          ON mc.category_id = category_tree.id
        ORDER BY category_tree.order_parts`,
       [request.accessTier]
@@ -159,7 +159,7 @@ export default async function (fastify, options = {}) {
        FROM category_tree
        LEFT JOIN (SELECT parent_id, COUNT(*)::int AS child_count FROM categories GROUP BY parent_id) cc
          ON cc.parent_id = category_tree.id
-       LEFT JOIN (SELECT category_id, COUNT(*)::int AS media_count FROM media_assets GROUP BY category_id) mc
+       LEFT JOIN (SELECT category_id, COUNT(*)::int AS media_count FROM media_assets WHERE playback_status = 'ready' OR $1 >= 100 GROUP BY category_id) mc
          ON mc.category_id = category_tree.id
        WHERE category_tree.id = $2`,
       [request.accessTier, id]

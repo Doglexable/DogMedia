@@ -5,7 +5,7 @@ export const ENCODING_GROUP = "media-encoders";
 export const URGENT_ENCODING_STREAM = "media:encoding:urgent";
 export const URGENT_ENCODING_GROUP = "media-encoders-urgent";
 
-async function enqueueQuality({ pg, redis, mediaId, sourceVersion, quality }) {
+async function enqueueQuality({ pg, redis, mediaId, sourceVersion, quality, ensureQueued = false }) {
   if (!ENCODED_QUALITIES.includes(quality)) throw new Error(`Unsupported encoding quality: ${quality}`);
   const { rows } = await pg.query(
     `WITH inserted AS (
@@ -16,13 +16,20 @@ async function enqueueQuality({ pg, redis, mediaId, sourceVersion, quality }) {
      ), reset AS (
        UPDATE media_encoding_variants
        SET status = 'queued', attempts = 0, last_error = NULL, progress_percent = 0, updated_at = NOW()
-       WHERE media_id = $1 AND source_version = $2 AND quality = $3 AND status = 'failed'
+       WHERE media_id = $1 AND source_version = $2 AND quality = $3
+         AND (status = 'failed' OR ($4::boolean AND status = 'skipped'))
          AND NOT EXISTS (SELECT 1 FROM inserted)
        RETURNING quality
      ) SELECT quality FROM inserted UNION ALL SELECT quality FROM reset`,
-    [mediaId, sourceVersion, quality]
+    [mediaId, sourceVersion, quality, ensureQueued]
   );
-  if (!rows.length) return false;
+  if (!rows.length && ensureQueued) {
+    const existing = await pg.query(
+      "SELECT status FROM media_encoding_variants WHERE media_id = $1 AND source_version = $2 AND quality = $3",
+      [mediaId, sourceVersion, quality]
+    );
+    if (existing.rows[0]?.status !== "queued") return false;
+  } else if (!rows.length) return false;
   if (typeof redis?.xadd === "function") {
     await redis.xadd(URGENT_ENCODING_STREAM, "*", "mediaId", String(mediaId), "sourceVersion", String(sourceVersion), "quality", quality);
   }
@@ -31,6 +38,20 @@ async function enqueueQuality({ pg, redis, mediaId, sourceVersion, quality }) {
 
 export async function enqueueEncodingQuality(args) {
   return enqueueQuality(args);
+}
+
+export async function enqueueMissingVideoQualities({ pg, redis, mediaId, sourceVersion }) {
+  const { rows } = await pg.query(
+    "SELECT quality, status FROM media_encoding_variants WHERE media_id = $1 AND source_version = $2 AND quality = ANY($3::text[])",
+    [mediaId, sourceVersion, ["med", "high"]]
+  );
+  const existing = new Map(rows.map((row) => [row.quality, row.status]));
+  const queued = [];
+  for (const quality of ["med", "high"]) {
+    if (existing.has(quality)) continue;
+    if (await enqueueEncodingQuality({ pg, redis, mediaId, sourceVersion, quality })) queued.push(quality);
+  }
+  return queued;
 }
 
 export async function enqueueEncoding({ pg, redis, mediaId, sourceVersion }) {

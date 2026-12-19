@@ -21,7 +21,7 @@ describe("category count aggregates", () => {
           return { rowCount: Number(categories.some((category) => category.id === Number(params[0]))) };
         }
         expect(sql).toContain("LEFT JOIN (SELECT parent_id, COUNT(*)::int AS child_count FROM categories GROUP BY parent_id) cc");
-        expect(sql).toContain("LEFT JOIN (SELECT category_id, COUNT(*)::int AS media_count FROM media_assets GROUP BY category_id) mc");
+        expect(sql).toContain("LEFT JOIN (SELECT category_id, COUNT(*)::int AS media_count FROM media_assets WHERE playback_status = 'ready' OR $1 >= 100 GROUP BY category_id) mc");
         expect(sql).toContain("COALESCE(cc.child_count, 0) AS child_count");
         expect(sql).toContain("COALESCE(mc.media_count, 0) AS media_count");
         expect(sql).not.toContain("(SELECT COUNT(*)::int FROM categories child");

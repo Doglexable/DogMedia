@@ -1,13 +1,14 @@
 # Indeks rencana implementasi
 
-Diperbarui 2026-12-19. Tabel ini mencantumkan setiap file rencana di folder `plans/`. Nomor 001 dan 002 dipakai ulang untuk dua kelompok rencana berbeda; gunakan nama dan tautan file sebagai identitas. Nomor 038 tidak mempunyai file rencana.
+Diperbarui 2026-12-20. Tabel ini mencantumkan setiap file rencana di folder `plans/`. Nomor 001 dan 002 dipakai ulang untuk dua kelompok rencana berbeda; gunakan nama dan tautan file sebagai identitas. Nomor 038 tidak mempunyai file rencana.
 
 Status **Selesai (tercatat)** berasal dari indeks historis pada commit `8b7054e` dan bukan hasil pengujian ulang hari ini. **Ada di kode** berarti fitur yang direncanakan sudah ditemukan dalam kode, tetapi seluruh kriteria penerimaannya belum diaudit. Rencana 082–084 masih ada di working tree dan belum di-commit.
 
 ## Pekerjaan yang belum tuntas
 
-- [083 — kualitas stream dan encode ulang audio](083-stream-quality-availability-and-preference.md): kode dan tes selesai; penerimaan manual browser masih tertunda. [084 — scroll modal web](084-lock-background-scroll-for-web-modals.md): kode dan tes selesai; penerimaan manual browser masih tertunda.
-- [002 — persistensi sesi desktop](002-persist-auth-session.md): kode dan tes sudah ada; penerimaan login–restart–logout pada GUI desktop masih perlu diuji manual.
+- [088 — redesign katalog video dan foto lintas aplikasi](088-redesign-video-photo-lists-cross-platform.md): layout web, Android, dan desktop diimplementasikan; pemeriksaan GUI manual tertunda.
+- [083 — kualitas stream dan encode ulang audio](083-stream-quality-availability-and-preference.md): kode dan tes selesai; penerimaan manual browser masih tertunda. [084 — scroll modal web](084-lock-background-scroll-for-web-modals.md): kode dan tes selesai; penerimaan manual browser masih tertunda. [086 — kesiapan playback film/anime setelah upload](086-publish-video-after-playable-encoding.md): alur upload baru diimplementasikan dan diuji dengan dua sampel; playback browser, backfill media lama, dan replacement atomik tertunda. [087 — halaman Settings web](087-move-web-profile-and-settings-modals-to-settings-page.md): selesai; tes, build, dan pemeriksaan browser lokal lulus.
+- [002 — persistensi sesi desktop](002-persist-auth-session.md): kode dan tes sudah ada; penerimaan login–restart–logout pada GUI desktop masih perlu diuji manual. [081 — pengaturan media desktop](081-desktop-media-settings-dialog.md): gate otomatis lulus; interaksi GUI native belum diuji manual.
 - [064 — verifikasi APK](064-verify-android-release-artifacts.md) tertahan pada penetapan sertifikat rilis tepercaya.
 - [060 — memori desktop](060-bound-desktop-ui-memory-cross-platform.md): implementasi parsial dan pemeriksaan runtime lintas platform tertunda.
 - [027](027-redesign-desktop-to-match-web-vault.md), [028](028-add-desktop-mpris-controls.md), [043](043-local-folder-fallback-offline-playback.md), dan [044](044-macos-cross-compile-dmg.md): implementasi pernah dikerjakan, tetapi penerimaan host atau packaging tercatat tertahan.
@@ -97,11 +98,14 @@ Status **Selesai (tercatat)** berasal dari indeks historis pada commit `8b7054e`
 | 078 | [Preserve the observer mini player across exclusive-lease transitions](078-retain-observer-mini-player.md) | Selesai (tercatat) |
 | 079 | [Keep the web owner's exclusive lease while playback is paused](079-retain-web-lease-while-paused.md) | Selesai (tercatat) |
 | 080 | [Port Web Media Settings Sheet (Quality, Speed, Sleep Timer) to Mobile Client](080-mobile-media-settings-sheet.md) | Selesai; tes dan lint mobile lulus |
-| 081 | [Port Media Settings (Quality, Speed, Sleep Timer) to Native Desktop Client](081-desktop-media-settings-dialog.md) | Ada di kode |
+| 081 | [Port Media Settings (Quality, Speed, Sleep Timer) to Native Desktop Client](081-desktop-media-settings-dialog.md) | Selesai; gate otomatis lulus, uji GUI native tertunda |
 | 082 | [Embed favorit musik pengguna](082-embed-favorite-music.md) | Diimplementasikan; belum di-commit |
 | 083 | [Ketersediaan kualitas stream dan preferensi kualitas tinggi](083-stream-quality-availability-and-preference.md) | Diimplementasikan; uji browser manual tertunda |
 | 084 | [Kunci scroll halaman belakang saat modal web terbuka](084-lock-background-scroll-for-web-modals.md) | Diimplementasikan; uji browser manual tertunda |
 | 085 | [Perbaiki video mini player yang freeze saat diputar](085-fix-video-mini-player-freeze.md) | Direncanakan |
+| 086 | [Tampilkan film dan anime setelah rendition pertama siap diputar](086-publish-video-after-playable-encoding.md) | Alur upload baru diimplementasikan; penerimaan browser dan replacement atomik tertunda |
+| 087 | [Pindahkan Profile dan Settings web ke halaman Settings](087-move-web-profile-and-settings-modals-to-settings-page.md) | Selesai |
+| 088 | [Redesign katalog video dan foto di web, Android, dan desktop](088-redesign-video-photo-lists-cross-platform.md) | Sebagian berjalan; uji GUI manual tertunda |
 
 ## Memperbarui indeks
 

@@ -10,7 +10,7 @@ import { useAccess } from "../../access-context";
 import { api } from "../../api";
 import { useLibrary } from "../library-shell";
 import { useGlobalPlayerLibrary } from "../GlobalPlayer";
-import { buildBatchItems, buildVideoItems, formatUploadRemaining, getExt, summarizeEncodingStatus } from "../../pages/admin-import-utils";
+import { buildBatchItems, buildVideoItems, encodingStatusLabel, formatUploadRemaining, getExt, summarizeEncodingStatus } from "../../pages/admin-import-utils";
 import { CategoryTreeDnd } from "./category-tree-dnd";
 import CategoryEditModal from "./CategoryEditModal";
 import EpisodeOrderModal from "./EpisodeOrderModal";
@@ -47,7 +47,7 @@ function formatBytes(bytes) {
 }
 function EncodingProgress({ detailed = false, status }) {
   const s = summarizeEncodingStatus(status); if (!s) return null;
-  return (<div className={`admin-encoding-progress${detailed ? " admin-encoding-progress--detailed" : ""}`}><div className="admin-encoding-progress__header"><span>{s.label}</span><strong>{s.percent}%</strong></div><div className="admin-encoding-progress__track" role="progressbar" aria-label="Lower-resolution encoding progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow={s.percent}><span style={{ width: `${s.percent}%` }} /></div>{detailed && (<div className="admin-encoding-progress__qualities">{s.qualities.map((item) => (<span key={item.quality} data-status={item.status}>{item.quality.toUpperCase()} · {item.status}{item.status === "processing" ? ` ${item.progress}%` : ""}</span>))}</div>)}</div>);
+  return (<div className={`admin-encoding-progress${detailed ? " admin-encoding-progress--detailed" : ""}`}><div className="admin-encoding-progress__header"><span>{s.label}</span><strong>{s.percent}%</strong></div><div className="admin-encoding-progress__track" role="progressbar" aria-label="Lower-resolution encoding progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow={s.percent}><span style={{ width: `${s.percent}%` }} /></div>{detailed && (<div className="admin-encoding-progress__qualities">{s.qualities.map((item) => (<span key={item.quality} data-status={item.status}>{item.quality.toUpperCase()} · {encodingStatusLabel(item.status)}{item.status === "processing" ? ` ${item.progress}%` : ""}</span>))}</div>)}</div>);
 }
 function orderCategories(cats) { return [...cats].sort((a, b) => Number(a.sort_order ?? 0) - Number(b.sort_order ?? 0) || a.name.localeCompare(b.name) || Number(a.id) - Number(b.id)); }
 function orderMedia(items) {
@@ -184,6 +184,18 @@ export default function CategoryManager() {
     });
     return () => { if (version === mediaLoad.current.version) cancelMediaLoad(); };
   }, [mediaModalCategoryId]);
+
+  useEffect(() => {
+    if (mediaModalCategoryId === null || !categoryMedia.some((item) => item.playback_status === "preparing" || Object.values(item.encoding_status || {}).some((variant) => variant.status === "queued" || variant.status === "processing"))) return undefined;
+    let active = true;
+    const timer = window.setInterval(() => {
+      if (document.visibilityState !== "visible") return;
+      void fetchAllCategoryMedia(mediaModalCategoryId).then((items) => {
+        if (active) setCategoryMedia(orderMedia(items));
+      }).catch(() => {});
+    }, 3000);
+    return () => { active = false; window.clearInterval(timer); };
+  }, [categoryMedia, mediaModalCategoryId]);
 
   const batchItems = useMemo(() => buildBatchItems(batchFiles), [batchFiles]);
   const videoItems = useMemo(() => buildVideoItems(videoFiles), [videoFiles]);
@@ -469,8 +481,11 @@ export default function CategoryManager() {
     });
   };
 
-  const handleMediaSaved = (updated, { replacementQueued } = {}) => {
-    setCategoryMedia((prev) => orderMedia(prev.map((i) => (i.id === updated.id ? updated : i))));
+  const handleMediaSaved = async (updated, { replacementQueued } = {}) => {
+    const fallback = categoryMedia.map((item) => item.id === updated.id
+      ? { ...item, ...updated, encoding_status: updated.encoding_status || item.encoding_status }
+      : item);
+    await refreshCategoryMedia(fallback);
     setMessage({ type: "success", text: replacementQueued ? `Changes saved for "${updated.title}". File processing continues in the background.` : `Updated "${updated.title}".` });
   };
 
@@ -538,7 +553,7 @@ export default function CategoryManager() {
                     <div style={styles.mediaList}>
                       {categoryMedia.map((media) => (
                         <div key={media.id} className="admin-media-item" style={styles.mediaItem}>
-                          <div style={{ minWidth: 0 }}><div style={styles.mediaTitle} title={media.title}>{media.title}</div><div style={styles.mediaMeta}>{media.track_order != null ? `Track ${media.track_order} · ` : ""}{media.artists?.trim() ? `${media.artists} · ` : ""}{media.duration != null ? formatDuration(media.duration) : "Unknown duration"}{" · "}{media.mime_type || "Unknown type"}</div><EncodingProgress status={media.encoding_status} /></div>
+                          <div style={{ minWidth: 0 }}><div style={styles.mediaTitle} title={media.title}>{media.title}</div><div style={styles.mediaMeta}>{media.track_order != null ? `Track ${media.track_order} · ` : ""}{media.artists?.trim() ? `${media.artists} · ` : ""}{media.duration != null ? formatDuration(media.duration) : "Unknown duration"}{" · "}{media.mime_type || "Unknown type"}</div>{media.playback_status === "preparing" && <div style={styles.mediaMeta}>Preparing playback · visible to admins only</div>}{media.playback_status === "failed" && <div style={styles.mediaMeta}>Playback preparation failed · {media.playback_error || "Open Edit to retry"}</div>}<EncodingProgress status={media.encoding_status} /></div>
                           <div className="admin-media-actions" style={styles.rowActions}>{media.mime_type?.startsWith("audio/") && (<button type="button" style={styles.button("secondary")} onClick={() => setEditingLyricsMedia(media)}>Lirik</button>)}<button type="button" style={styles.button("secondary")} onClick={() => setEditingMedia(media)}>Edit</button><button type="button" style={styles.button("danger")} onClick={() => handleDeleteMedia(media)}>Delete</button></div>
                         </div>
                       ))}
@@ -624,7 +639,7 @@ export default function CategoryManager() {
             )}
           </Modal>
         )}
-        <MediaMetadataEditorModal isOpen={Boolean(editingMedia)} media={editingMedia} onClose={() => setEditingMedia(null)} onSave={handleMediaSaved} onOpenUploadQueue={openUploadQueue} />
+        <MediaMetadataEditorModal isOpen={Boolean(editingMedia)} media={editingMedia} onClose={() => { setEditingMedia(null); void refreshCategoryMedia(categoryMedia); }} onSave={handleMediaSaved} onOpenUploadQueue={openUploadQueue} />
         <LyricsEditorModal isOpen={Boolean(editingLyricsMedia)} media={editingLyricsMedia} onClose={() => setEditingLyricsMedia(null)} />
         <EpisodeOrderModal isOpen={episodeModalOpen} episodes={categoryMedia.filter((item) => item.mime_type?.startsWith("video/"))} onClose={() => setEpisodeModalOpen(false)} onSaveOrder={handleSaveVideoOrder} />
         {uploadQueueOpen && (

@@ -10,6 +10,35 @@ import {
 } from "./encoding-worker.js";
 
 describe("encoding worker retry and failure handling", () => {
+  it("creates a playable MED video with audio when a 720p source requests HIGH", async () => {
+    const dataDir = await mkdtemp(join(tmpdir(), "encoding-video-fallback-"));
+    const queries = [];
+    const pg = { query: vi.fn(async (sql, params) => {
+      queries.push({ sql, params });
+      if (sql.includes("SELECT id, category_id, file_path")) {
+        return { rows: [{ id: 276, category_id: 13, file_path: "13/276.mp4", mime_type: "video/mp4", source_version: 1 }] };
+      }
+      if (sql.includes("SELECT quality, status")) return { rows: [{ quality: "high", status: "queued" }] };
+      if (sql.includes("SELECT source_version FROM media_assets")) return { rows: [{ source_version: 1 }] };
+      return { rows: [], rowCount: 1 };
+    }) };
+    const probeSourceImpl = vi.fn()
+      .mockResolvedValueOnce({ hasVideo: true, hasAudio: true, height: 720, bitrate: 413_000, videoBitrate: 210_000, audioBitrate: 192_000, duration: 4.87 })
+      .mockResolvedValueOnce({ hasVideo: true, hasAudio: true, height: 720, duration: 4.8 });
+    const runFfmpegImpl = vi.fn(async ({ args }) => {
+      expect(args).toContain("0:a:0?");
+      await writeFile(args.at(-1), "video-with-audio");
+    });
+    try {
+      const result = await processEncodingJob({ dataDir, mediaId: 276, pg, sourceVersion: 1, quality: "high", probeSourceImpl, runFfmpegImpl });
+      expect(result).toEqual({ created: 1, skipped: 1 });
+      expect(queries.some(({ sql, params }) => sql.includes("playback_status = 'ready'") && params?.[0] === 276)).toBe(true);
+      expect(queries.some(({ sql, params }) => sql.includes("INSERT INTO media_encoding_variants") && params?.includes("med"))).toBe(true);
+    } finally {
+      await rm(dataDir, { recursive: true, force: true });
+    }
+  });
+
   it("encodes low-bitrate audio into a playable low rendition", async () => {
     const dataDir = await mkdtemp(join(tmpdir(), "encoding-low-audio-"));
     const queries = [];

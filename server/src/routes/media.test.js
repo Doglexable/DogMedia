@@ -46,6 +46,35 @@ describe("media resource id validation", () => {
   });
 });
 
+describe("video encoding requests", () => {
+  it("queues missing MED/HIGH without changing a ready LOW rendition", async () => {
+    const query = vi.fn(async (sql, params) => {
+      if (sql.includes("SELECT m.id, m.file_path, m.mime_type, m.content_kind, m.source_version, m.playback_status")) {
+        return { rows: [{ id: 276, file_path: "13/276.mp4", mime_type: "video/mp4", source_version: 1, playback_status: "ready" }] };
+      }
+      if (sql.startsWith("SELECT quality, status FROM media_encoding_variants")) return { rows: [] };
+      if (sql.includes("WITH inserted AS")) return { rows: [{ quality: params[2] }] };
+      return { rows: [] };
+    });
+    const redis = { xadd: vi.fn().mockResolvedValue("1-0") };
+    const app = Fastify();
+    app.decorate("pg", { query });
+    app.decorate("redis", redis);
+    app.addHook("onRequest", async (request) => { request.accessTier = 100; });
+    await app.register(mediaRoutes, { prefix: "/api/media" });
+    try {
+      const response = await app.inject({ method: "POST", url: "/api/media/276/encoding/retry", payload: { missing: true } });
+      expect(response.statusCode).toBe(202);
+      expect(response.json().qualities).toEqual(["med", "high"]);
+      expect(redis.xadd).toHaveBeenCalledTimes(2);
+      expect(redis.xadd.mock.calls.map((call) => call.at(-1))).toEqual(["med", "high"]);
+      expect(query.mock.calls.every(([, params]) => !params?.includes("low"))).toBe(true);
+    } finally {
+      await app.close();
+    }
+  });
+});
+
 describe("media browsing and ranges", () => {
   it("keeps category-name search scoped to accessible media while using the indexed name expression", async () => {
     let sql = "";

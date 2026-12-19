@@ -12,6 +12,7 @@ const Admin = lazyWithRetry(() => import("../pages/Admin"));
 const MasterUsers = lazyWithRetry(() => import("../pages/MasterUsers"));
 const RequestMedia = lazyWithRetry(() => import("../pages/RequestMedia"));
 const AndroidUpload = lazyWithRetry(() => import("../pages/AndroidUpload"));
+const Settings = lazyWithRetry(() => import("../pages/Settings"));
 
 export default function ProtectedApp() {
   const access = useAccess();
@@ -28,6 +29,8 @@ export default function ProtectedApp() {
             <Route path="/admin/media" element={<Admin />} />
             <Route path="/admin/users" element={<MasterUsers />} />
             <Route path="/request-media" element={<RequestMedia />} />
+            <Route path="/settings" element={<Navigate to="/settings/profile" replace />} />
+            <Route path="/settings/:section" element={<Settings />} />
             <Route path="/admin/android-upload" element={<AndroidUpload />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>

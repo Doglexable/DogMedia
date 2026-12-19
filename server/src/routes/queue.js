@@ -61,7 +61,7 @@ async function accessibleMediaIds(fastify, accessTier, ids) {
     `${ACCESSIBLE_CATEGORY_TREE_SQL}
      SELECT m.id FROM media_assets m
      JOIN accessible_categories ac ON ac.id = m.category_id
-     WHERE m.id = ANY($2::int[])`,
+     WHERE m.id = ANY($2::int[]) AND ($1 >= 100 OR m.playback_status = 'ready')`,
     [accessTier, ids]
   );
   return rows.map((row) => Number(row.id));
@@ -79,6 +79,7 @@ async function hydrateQueueItems(fastify, accessTier, ids) {
      FROM unnest($2::int[]) WITH ORDINALITY AS queue_item(id, position)
      JOIN media_assets m ON m.id = queue_item.id
      JOIN accessible_categories ac ON ac.id = m.category_id
+     WHERE $1 >= 100 OR m.playback_status = 'ready'
      ORDER BY queue_item.position`,
     [accessTier, ids]
   );
@@ -189,7 +190,7 @@ export default async function (fastify) {
          FROM media_assets m
          JOIN accessible_categories ac ON ac.id = COALESCE($3::integer, m.category_id)
          JOIN accessible_categories media_ac ON media_ac.id = m.category_id
-         WHERE m.id = $2
+         WHERE m.id = $2 AND ($1 >= 100 OR m.playback_status = 'ready')
        ),
        playable_categories AS (
          SELECT DISTINCT
@@ -209,6 +210,7 @@ export default async function (fastify) {
          CROSS JOIN current_item
          JOIN media_assets m ON m.category_id = ac.id
          WHERE split_part(m.mime_type, '/', 1) = current_item.media_family
+           AND ($1 >= 100 OR m.playback_status = 'ready')
            AND ac.id <> current_item.category_id
            AND NOT (
              ac.order_parts[1:cardinality(current_item.order_parts)] = current_item.order_parts
@@ -229,6 +231,7 @@ export default async function (fastify) {
          CROSS JOIN current_item
          JOIN media_assets m ON m.category_id = ac.id
          WHERE split_part(m.mime_type, '/', 1) = current_item.media_family
+           AND ($1 >= 100 OR m.playback_status = 'ready')
            AND NOT EXISTS (SELECT 1 FROM playable_categories)
            AND m.id <> current_item.media_id
        ),
@@ -255,6 +258,7 @@ export default async function (fastify) {
        JOIN media_assets m ON m.category_id = cand.id
        JOIN accessible_categories media_category ON media_category.id = m.category_id
        WHERE split_part(m.mime_type, '/', 1) = current_item.media_family
+         AND ($1 >= 100 OR m.playback_status = 'ready')
          AND (cand.id <> current_item.category_id OR m.id <> current_item.media_id)
        ORDER BY
          cand.cycle_order,
@@ -447,6 +451,7 @@ export default async function (fastify) {
        JOIN media_assets m ON m.id = l.media_id
        JOIN accessible_categories ac ON ac.id = m.category_id
        WHERE l.user_id = $2
+         AND ($1 >= 100 OR m.playback_status = 'ready')
          AND m.mime_type LIKE 'audio/%'
        ORDER BY l.liked_at DESC, m.id`,
       [request.accessTier, request.user.id]
@@ -493,6 +498,7 @@ export default async function (fastify) {
        JOIN selected_categories sc ON sc.id = m.category_id
        JOIN accessible_categories ac ON ac.id = m.category_id
        WHERE m.mime_type LIKE 'audio/%'
+         AND ($1 >= 100 OR m.playback_status = 'ready')
        ORDER BY ac.order_parts,
                 ac.id,
                 (m.track_order IS NULL)::int,
@@ -604,6 +610,7 @@ export default async function (fastify) {
        JOIN media_assets m ON m.id = l.media_id
        JOIN accessible_categories ac ON ac.id = m.category_id
        WHERE l.user_id = $2
+         AND ($1 >= 100 OR m.playback_status = 'ready')
          AND m.mime_type LIKE 'audio/%'
        ORDER BY l.liked_at DESC, m.id`,
       [request.accessTier, request.user.id]
@@ -641,6 +648,7 @@ export default async function (fastify) {
        SELECT m.id FROM media_assets m
        JOIN selected_categories sc ON sc.id = m.category_id
        JOIN accessible_categories ac ON ac.id = m.category_id
+       WHERE $1 >= 100 OR m.playback_status = 'ready'
        ORDER BY ac.order_parts,
                 ac.id,
                 (m.track_order IS NULL)::int,
@@ -667,6 +675,7 @@ export default async function (fastify) {
       `${ACCESSIBLE_CATEGORY_TREE_SQL}
        SELECT m.id FROM media_assets m
        JOIN accessible_categories ac ON ac.id = m.category_id
+       WHERE $1 >= 100 OR m.playback_status = 'ready'
        ORDER BY ac.order_parts,
                 ac.id,
                 (m.track_order IS NULL)::int,

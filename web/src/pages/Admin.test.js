@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildBatchItems, buildVideoItems, estimateUploadRemaining, formatUploadRemaining, summarizeEncodingStatus, titleFromStem, trackOrderFromStem, videoOrderFromStem } from "./admin-import-utils";
+import { buildBatchItems, buildVideoItems, encodingStatusLabel, estimateUploadRemaining, formatUploadRemaining, summarizeEncodingStatus, titleFromStem, trackOrderFromStem, videoOrderFromStem } from "./admin-import-utils";
 
 function file(name, { path = name, type = "audio/flac", size = 100 } = {}) {
   return { name, webkitRelativePath: path, type, size };
@@ -95,5 +95,13 @@ describe("encoding progress", () => {
       med: { status: "ready", progress: 100 },
       high: { status: "failed", progress: 20 },
     })).toMatchObject({ percent: 73, label: "1 resolution failed", failed: 1 });
+  });
+
+  it("does not treat qualities that were never requested as queued", () => {
+    const result = summarizeEncodingStatus({ low: { status: "ready", progress: 100 } });
+    expect(result).toMatchObject({ percent: 100, pending: 0, label: "Encoding selesai" });
+    expect(result.qualities[1].status).toBe("not_requested");
+    expect(encodingStatusLabel("skipped")).toBe("Tidak perlu encode");
+    expect(encodingStatusLabel("not_requested")).toBe("Belum diminta");
   });
 });

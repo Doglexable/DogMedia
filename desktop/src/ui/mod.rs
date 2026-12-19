@@ -1100,6 +1100,7 @@ fn local_media(track: &LocalTrack, index: usize) -> Media {
             }
             .to_owned(),
         ),
+        playback_status: Some("ready".to_owned()),
         category_id: None,
         category_name: track
             .path
@@ -4062,6 +4063,7 @@ mod tests {
             description: None,
             duration: None,
             mime_type: Some("audio/flac".to_string()),
+            playback_status: None,
             category_id: None,
             category_name: None,
             category_path: Some("Music / Muse / Absolution".to_string()),
@@ -4086,6 +4088,7 @@ mod tests {
             description: None,
             duration: None,
             mime_type: None,
+            playback_status: None,
             category_id: None,
             category_name: None,
             category_path: None,

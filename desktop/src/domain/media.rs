@@ -51,6 +51,8 @@ pub struct Media {
     #[serde(default)]
     pub mime_type: Option<String>,
     #[serde(default)]
+    pub playback_status: Option<String>,
+    #[serde(default)]
     pub category_id: Option<CategoryId>,
     #[serde(default)]
     pub category_name: Option<String>,

@@ -6,6 +6,7 @@ import { MEDIA_FINALIZATION_GROUP, MEDIA_FINALIZATION_STREAM } from "./media-fin
 import { probeDuration, probeMediaTags, resolveTrackOrder } from "./routes/media.js";
 import { normalizeMatroskaSource } from "./video-source-normalization.js";
 import { extractMediaSubtitles } from "./subtitles.js";
+import { enqueueEncodingQuality } from "./encoding-queue.js";
 
 const DEFAULT_IDLE_MS = 60_000;
 export const MAX_FINALIZATION_ATTEMPTS = 3;
@@ -40,6 +41,7 @@ export async function processMediaFinalizationJob({
   log,
   mediaId,
   pg,
+  redis,
   sourceVersion,
   normalizeVideoSource = normalizeMatroskaSource,
 }) {
@@ -145,6 +147,10 @@ export async function processMediaFinalizationJob({
   );
   if (!updated.rows.length) return { stale: true };
 
+  if (media.mime_type?.startsWith("video/") && media.playback_status === "preparing") {
+    await enqueueEncodingQuality({ pg, redis, mediaId, sourceVersion, quality: "low", ensureQueued: true });
+  }
+
   return { finalized: true, normalizedSource };
 }
 
@@ -203,6 +209,11 @@ export async function runMediaFinalizationWorker({
           });
 
           if (attempts >= maxAttempts) {
+            await pg.query(
+              `UPDATE media_assets SET playback_status = 'failed', playback_error = $3
+               WHERE id = $1 AND source_version = $2 AND playback_status = 'preparing'`,
+              [Number(fields.mediaId), Number(fields.sourceVersion), String(error.message || error).slice(0, 4000)]
+            );
             const logFatal = typeof log?.fatal === "function" ? log.fatal.bind(log) : log?.error?.bind(log);
             logFatal?.(
               { attempts, err: error, mediaId: fields.mediaId, messageId, sourceVersion: fields.sourceVersion },

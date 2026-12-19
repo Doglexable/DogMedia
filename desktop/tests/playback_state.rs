@@ -11,6 +11,7 @@ fn media(id: MediaId) -> Media {
         description: None,
         duration: Some(60.0),
         mime_type: Some("audio/mpeg".into()),
+        playback_status: None,
         category_id: Some(CategoryId::new(1)),
         category_name: None,
         category_path: None,

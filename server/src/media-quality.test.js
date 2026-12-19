@@ -45,12 +45,18 @@ describe("encoding decisions", () => {
   });
 
   it.each([
-    [{ height: 479, bitrate: 999_999 }, false],
-    [{ height: 480, bitrate: 1_000_000 }, false],
+    [{ height: 479, bitrate: 999_999 }, true],
+    [{ height: 480, bitrate: 1_000_000 }, true],
     [{ height: 481, bitrate: 900_000 }, true],
     [{ height: 360, bitrate: 1_000_001 }, true],
-  ])("creates low video only when a relevant source measure exceeds the preset", (source, expected) => {
+  ])("always creates a playable low video rendition", (source, expected) => {
     expect(shouldCreateVariant("video", source, ENCODING_PRESETS.video.low)).toBe(expected);
+  });
+
+  it("preserves a low-bitrate 720p source as MED without upscaling to HIGH", () => {
+    const source = { width: 1280, height: 720, bitrate: 413_704 };
+    expect(shouldCreateVariant("video", source, ENCODING_PRESETS.video.med)).toBe(true);
+    expect(shouldCreateVariant("video", source, ENCODING_PRESETS.video.high)).toBe(false);
   });
 
   it.each([

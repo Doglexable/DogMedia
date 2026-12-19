@@ -16,6 +16,18 @@ const audioItem = {
 };
 
 describe("dashboard animated media list", () => {
+  it("renders video and photo as distinct visual cards", () => {
+    const video = renderToStaticMarkup(<MediaCard item={{ id: 51, title: "Episode One", mime_type: "video/mp4", duration: 600, category_name: "Season 1" }} variant="video" onPlay={() => {}} />);
+    const photo = renderToStaticMarkup(<MediaCard item={{ id: 52, title: "Sunset", mime_type: "image/jpeg", category_name: "Trip" }} variant="photo" onPlay={() => {}} />);
+    expect(video).toContain("media-visual-card--video");
+    expect(video).toContain("/api/media/51/thumbnail");
+    expect(video).toContain("10:00");
+    expect(video).not.toContain("Season 1");
+    expect(photo).toContain("media-visual-card--photo");
+    expect(photo).toContain('aria-label="View Sunset"');
+    expect(photo).not.toContain("media-visual-duration");
+  });
+
   it("renders a text-only playlist hierarchy, actions, and hour-aware duration", () => {
     const markup = renderToStaticMarkup(
       <MediaCard

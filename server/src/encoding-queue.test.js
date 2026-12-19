@@ -1,7 +1,16 @@
 import { describe, expect, it, vi } from "vitest";
-import { enqueueEncodingQuality, retryFailedEncoding } from "./encoding-queue.js";
+import { enqueueEncodingQuality, enqueueMissingVideoQualities, retryFailedEncoding } from "./encoding-queue.js";
 
 describe("enqueueEncodingQuality", () => {
+  it("requeues a previously skipped low video rendition during finalization", async () => {
+    const pg = { query: vi.fn().mockResolvedValue({ rows: [{ quality: "low" }] }) };
+    const redis = { xadd: vi.fn().mockResolvedValue("1-0") };
+    await expect(enqueueEncodingQuality({ pg, redis, mediaId: 276, sourceVersion: 1, quality: "low", ensureQueued: true })).resolves.toBe(true);
+    expect(pg.query.mock.calls[0][0]).toContain("$4::boolean AND status = 'skipped'");
+    expect(pg.query.mock.calls[0][1]).toEqual([276, 1, "low", true]);
+    expect(redis.xadd).toHaveBeenCalledOnce();
+  });
+
   it("deduplicates an already queued quality", async () => {
     const pg = { query: vi.fn()
       .mockResolvedValueOnce({ rows: [{ quality: "high" }] })
@@ -17,6 +26,19 @@ describe("enqueueEncodingQuality", () => {
     const pg = { query: vi.fn() };
     await expect(enqueueEncodingQuality({ pg, redis: {}, mediaId: 9, sourceVersion: 2, quality: "ultra" })).rejects.toThrow("Unsupported encoding quality");
     expect(pg.query).not.toHaveBeenCalled();
+  });
+});
+
+describe("enqueueMissingVideoQualities", () => {
+  it("queues only absent MED/HIGH variants and leaves LOW ready", async () => {
+    const pg = { query: vi.fn(async (sql, params) => sql.startsWith("SELECT quality, status")
+      ? { rows: [{ quality: "med", status: "ready" }] }
+      : { rows: [{ quality: params[2] }] }) };
+    const redis = { xadd: vi.fn().mockResolvedValue("1-0") };
+    const queued = await enqueueMissingVideoQualities({ pg, redis, mediaId: 276, sourceVersion: 1 });
+    expect(queued).toEqual(["high"]);
+    expect(pg.query.mock.calls.every(([, params]) => !params?.includes("low"))).toBe(true);
+    expect(redis.xadd).toHaveBeenCalledWith("media:encoding:urgent", "*", "mediaId", "276", "sourceVersion", "1", "quality", "high");
   });
 });
 

@@ -7,6 +7,20 @@ import {
 } from "./media-finalization-worker.js";
 
 describe("media finalization worker", () => {
+  it("queues the first low rendition after finalizing a new video", async () => {
+    const pg = { query: vi.fn(async (sql) => {
+      if (sql.includes("FROM media_assets m") && sql.includes("JOIN categories")) {
+        return { rows: [{ id: 276, category_id: 13, file_path: "13/276.mp4", mime_type: "video/mp4", playback_status: "preparing", source_version: 1, duration: 5, thumbnail_path: "13/276/cover.webp" }] };
+      }
+      if (sql.includes("UPDATE media_assets") || sql.includes("INSERT INTO media_encoding_variants")) return { rows: [{ id: 276, quality: "low" }], rowCount: 1 };
+      return { rows: [] };
+    }) };
+    const redis = { xadd: vi.fn().mockResolvedValue("1-0") };
+    await expect(processMediaFinalizationJob({ dataDir: "/media", mediaId: 276, pg, redis, sourceVersion: 1 }))
+      .resolves.toEqual({ finalized: true, normalizedSource: false });
+    expect(redis.xadd).toHaveBeenCalledWith("media:encoding:urgent", "*", "mediaId", "276", "sourceVersion", "1", "quality", "low");
+  });
+
   it("finishes metadata without eagerly encoding every rendition", async () => {
     const queries = [];
     const pg = {
@@ -114,7 +128,10 @@ describe("media finalization worker", () => {
     const controller = new AbortController();
     const log = { error: vi.fn(), fatal: vi.fn(), warn: vi.fn() };
     const pg = {
-      query: vi.fn().mockRejectedValue(new Error("corrupted media")),
+      query: vi.fn(async (sql) => {
+        if (sql.startsWith("UPDATE media_assets SET playback_status")) return { rowCount: 1 };
+        throw new Error("corrupted media");
+      }),
     };
 
     let attemptCount = 0;
@@ -167,7 +184,10 @@ describe("media finalization worker", () => {
     const controller = new AbortController();
     const log = { error: vi.fn(), fatal: vi.fn() };
     const pg = {
-      query: vi.fn().mockRejectedValue(new Error("unrecoverable probe failure")),
+      query: vi.fn(async (sql) => {
+        if (sql.startsWith("UPDATE media_assets SET playback_status")) return { rowCount: 1 };
+        throw new Error("unrecoverable probe failure");
+      }),
     };
 
     const redis = {

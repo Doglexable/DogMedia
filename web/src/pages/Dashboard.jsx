@@ -890,6 +890,7 @@ export default function Dashboard() {
             {showBrowse && (
               <VirtualMediaGrid
                 activeId={currentMediaId}
+                mediaType={mediaType}
                 hasMore={Boolean(nextCursor)}
                 isLiked={player?.isLiked}
                 items={visibleMedia}

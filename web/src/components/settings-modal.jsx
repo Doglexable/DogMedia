@@ -1,11 +1,5 @@
 import { useEffect, useState, useCallback } from "react";
-import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
-import { faGear } from "@fortawesome/free-solid-svg-icons/faGear";
-import { faSliders } from "@fortawesome/free-solid-svg-icons/faSliders";
-import { faXmark } from "@fortawesome/free-solid-svg-icons/faXmark";
-import { faRotateRight } from "@fortawesome/free-solid-svg-icons/faRotateRight";
 import { api } from "../api";
-import { APP_VERSION_LABEL } from "../version";
 import { SpotifyEqualizer } from "./global-player/spotify-equalizer";
 import {
   EQ_BANDS,
@@ -20,12 +14,6 @@ import {
   calculateTargetShift,
 } from "./global-player/use-equalizer";
 import { SETTINGS_KEYS, getAppSetting, setAppSetting } from "../utils/settings";
-import { useModalScrollLock } from "../utils/modal-scroll-lock";
-
-const SETTINGS_TABS = [
-  { id: "options", label: "Preferences", icon: faGear },
-  { id: "eq", label: "Audio Equalizer (EQ)", icon: faSliders },
-];
 
 const OPTIONAL_SETTINGS_CONFIG = [
   {
@@ -70,9 +58,7 @@ const OPTIONAL_SETTINGS_CONFIG = [
   },
 ];
 
-export function SettingsModal({ isOpen, onClose, access, initialTab = "options" }) {
-  useModalScrollLock(isOpen);
-  const [activeTab, setActiveTab] = useState(initialTab);
+export function AppSettingsSection({ access, section = "options", onDirtyChange }) {
   const userEqSettings = access?.user?.eq_settings || access?.eq_settings;
 
   const [toggles, setToggles] = useState(() => {
@@ -98,35 +84,8 @@ export function SettingsModal({ isOpen, onClose, access, initialTab = "options" 
   const [eqDirty, setEqDirty] = useState(false);
   const [savingEq, setSavingEq] = useState(false);
   const [eqSaveNotice, setEqSaveNotice] = useState(null);
-  const [clearingCache, setClearingCache] = useState(false);
 
-  useEffect(() => {
-    if (isOpen) {
-      setActiveTab(initialTab);
-      setEqDirty(false);
-      setEqSaveNotice(null);
-      setClearingCache(false);
-      const current = {};
-      for (const opt of OPTIONAL_SETTINGS_CONFIG) {
-        current[opt.key] = getAppSetting(opt.key);
-      }
-      setToggles(current);
-      if (userEqSettings) {
-        if (typeof userEqSettings.enabled === "boolean") setEqEnabled(userEqSettings.enabled);
-        if (Array.isArray(userEqSettings.gains) && userEqSettings.gains.length === 10) setEqGains(userEqSettings.gains.slice());
-        if (typeof userEqSettings.targetDb === "number") setEqTargetDb(userEqSettings.targetDb);
-      }
-    }
-  }, [isOpen, initialTab, userEqSettings]);
-
-  useEffect(() => {
-    if (!isOpen) return;
-    const handleKeyDown = (event) => {
-      if (event.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [isOpen, onClose]);
+  useEffect(() => { onDirtyChange?.(eqDirty); }, [eqDirty, onDirtyChange]);
 
   const handleToggleSetting = (key) => {
     const nextVal = !toggles[key];
@@ -223,6 +182,8 @@ export function SettingsModal({ isOpen, onClose, access, initialTab = "options" 
       if (!response.ok) {
         throw new Error("Gagal menyimpan preset EQ ke akun.");
       }
+      const saved = await response.json().catch(() => null);
+      if (saved?.user) access?.updateUser?.(saved.user);
       setEqDirty(false);
       setEqSaveNotice({ type: "success", text: "Preset EQ berhasil disimpan ke akun!" });
     } catch (err) {
@@ -232,77 +193,11 @@ export function SettingsModal({ isOpen, onClose, access, initialTab = "options" 
     }
   };
 
-  const handleClearCache = async () => {
-    if (clearingCache) return;
-    setClearingCache(true);
-    try {
-      if ("caches" in window) {
-        const keys = await window.caches.keys();
-        await Promise.all(keys.map((k) => window.caches.delete(k)));
-      }
-      const keepKeys = new Set(["pfs:session-token", "theme"]);
-      const toRemove = [];
-      for (let i = 0; i < window.localStorage.length; i++) {
-        const k = window.localStorage.key(i);
-        if (k && !keepKeys.has(k)) toRemove.push(k);
-      }
-      toRemove.forEach((k) => window.localStorage.removeItem(k));
-      window.sessionStorage?.clear();
-    } catch {}
-    window.location.reload();
-  };
-
-  if (!isOpen) return null;
-
   return (
-    <div
-      className="profile-modal-overlay"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="settings-modal-title"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-    >
-      <div className="profile-modal settings-modal">
-        <div className="profile-modal-header">
-          <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-            <FontAwesomeIcon icon={faGear} style={{ color: "var(--primary)", fontSize: "1.2rem" }} />
-            <h2 id="settings-modal-title" className="profile-modal-title" style={{ margin: 0 }}>
-              Settings
-            </h2>
-          </div>
-          <button
-            type="button"
-            className="profile-modal-close"
-            aria-label="Close settings"
-            onClick={onClose}
-          >
-            <FontAwesomeIcon icon={faXmark} />
-          </button>
-        </div>
-
+    <div className="settings-page-inline">
+      <div className="settings-page-pane">
         <div className="profile-modal-body">
-          <div className="settings-tabs profile-modal-tabs" role="tablist">
-            {SETTINGS_TABS.map((t) => {
-              const isSelected = activeTab === t.id;
-              return (
-                <button
-                  key={t.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={isSelected}
-                  className={`settings-tab-btn ${isSelected ? "settings-tab-btn--active" : ""}`}
-                  onClick={() => setActiveTab(t.id)}
-                >
-                  <FontAwesomeIcon icon={t.icon} />
-                  <span className="settings-tab-label">{t.label}</span>
-                </button>
-              );
-            })}
-          </div>
-
-          {activeTab === "options" && (
+          {section === "options" && (
             <div className="profile-modal-tab-content">
               <div className="profile-modal-section-group" style={{ gap: 10 }}>
                 <div className="profile-modal-section-title">
@@ -338,7 +233,7 @@ export function SettingsModal({ isOpen, onClose, access, initialTab = "options" 
             </div>
           )}
 
-          {activeTab === "eq" && (
+          {section === "eq" && (
             <div className="profile-modal-tab-content profile-modal-eq-tab">
               <div className="profile-modal-eq-content">
                 <SpotifyEqualizer
@@ -386,26 +281,9 @@ export function SettingsModal({ isOpen, onClose, access, initialTab = "options" 
           )}
         </div>
 
-        <div className="profile-modal-footer">
-          <div className="profile-modal-divider" />
-
-          <div className="profile-modal-utility-section">
-            <span className="profile-modal-app-version">Dogmedia Web {APP_VERSION_LABEL}</span>
-            <button
-              type="button"
-              className="profile-modal-clear-cache-btn"
-              title="Clear cached app data and reload"
-              onClick={handleClearCache}
-              disabled={clearingCache}
-            >
-              <FontAwesomeIcon icon={faRotateRight} spin={clearingCache} />
-              <span>{clearingCache ? "Clearing…" : "Clear cache"}</span>
-            </button>
-          </div>
-        </div>
       </div>
     </div>
   );
 }
 
-export default SettingsModal;
+export default AppSettingsSection;

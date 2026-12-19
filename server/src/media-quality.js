@@ -39,6 +39,12 @@ export function shouldCreateVariant(kind, source, preset) {
       || Number(source.audioBitrate || source.bitrate || 0) >= preset.bitrate;
   }
   if (kind === "video") {
+    // A protected video must always have at least one rendition, even if the
+    // source is already smaller than every preset ceiling.
+    if (preset === ENCODING_PRESETS.video.low) return true;
+    // Standard accounts cannot stream the original. Preserve a 720p source
+    // as a 720p rendition even when its bitrate is below the MED ceiling.
+    if (preset === ENCODING_PRESETS.video.med && Number(source.height || 0) >= preset.height) return true;
     return Number(source.height || 0) > preset.height || Number(source.bitrate || 0) > preset.bitrate;
   }
   if (kind === "image") {

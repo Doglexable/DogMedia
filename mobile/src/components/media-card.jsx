@@ -48,6 +48,7 @@ export const MediaCard = memo(function MediaCard({
   const [sheetOpen, setSheetOpen] = useState(false);
   const [sheetError, setSheetError] = useState("");
   const audio = item.mime_type?.startsWith("audio/");
+  const videoUnavailable = layout === "video" && item.playback_status && item.playback_status !== "ready";
   const hasQueueActions = Boolean(onPlayNext || onQueue);
   const downloaded = offline.downloadsById.get(Number(item.id));
   const downloadJob = offline.jobs.find((job) => job.mediaId === Number(item.id));
@@ -166,6 +167,34 @@ export const MediaCard = memo(function MediaCard({
             </Pressable>
           </View>
         </Pressable>
+      ) : layout === "video" || layout === "photo" ? (
+        <View style={styles.visualCard}>
+          <Pressable
+            accessibilityLabel={`${layout === "photo" ? "View photo" : "Play video"} ${item.title}`}
+            accessibilityRole="button"
+            accessibilityState={{ disabled: Boolean(videoUnavailable) }}
+            disabled={Boolean(videoUnavailable)}
+            onPress={() => onPress?.(item)}
+            style={({ pressed }) => [styles.visualMain, pressed && styles.pressed]}
+          >
+            <View style={[styles.visualCoverWrapper, layout === "photo" && styles.photoCoverWrapper]}>
+              <Image cachePolicy="memory-disk" contentFit="cover" source={protectedMediaSource(thumbnailUri)} style={styles.visualCover} />
+              {layout === "video" && item.duration > 0 && <Text style={styles.visualDuration}>{formatDuration(item.duration)}</Text>}
+              {videoUnavailable && <Text style={styles.visualStatus}>{item.playback_status === "failed" ? "Unavailable" : "Preparing"}</Text>}
+            </View>
+            {layout === "video" && <View style={styles.visualCopy}>
+              <Text numberOfLines={2} style={styles.visualTitle}>{item.title}</Text>
+            </View>}
+          </Pressable>
+          <Pressable
+            accessibilityLabel={`More options for ${item.title}`}
+            accessibilityRole="button"
+            onPress={() => setSheetOpen(true)}
+            style={styles.visualMore}
+          >
+            <Ionicons color={colors.white} name="ellipsis-horizontal" size={18} />
+          </Pressable>
+        </View>
       ) : (
         <Pressable
           accessibilityHint={hasQueueActions ? "Long press for queue actions" : undefined}
@@ -257,7 +286,7 @@ export const MediaCard = memo(function MediaCard({
               <View style={styles.sheetCopy}>
                 <Text numberOfLines={1} style={styles.sheetTitle}>{item.title}</Text>
                 <Text numberOfLines={1} style={styles.sheetMeta}>
-                  {getMediaLabel(item.mime_type)} · {formatDuration(item.duration)}
+                  {getMediaLabel(item.mime_type)}{item.duration ? ` · ${formatDuration(item.duration)}` : ""}
                 </Text>
               </View>
               <Pressable
@@ -317,6 +346,41 @@ const makeStyles = (colors, shadow) =>
       borderColor: colors.cardBorder,
       gap: spacing.md,
       ...shadow.soft,
+    },
+    visualCard: {
+      flex: 1,
+      minWidth: 0,
+      overflow: "hidden",
+      borderRadius: radii.md,
+      backgroundColor: colors.card,
+      borderWidth: 1,
+      borderColor: colors.cardBorder,
+    },
+    visualMain: { width: "100%" },
+    visualCoverWrapper: {
+      width: "100%",
+      aspectRatio: 16 / 9,
+      backgroundColor: colors.surfaceSoft,
+    },
+    photoCoverWrapper: { aspectRatio: 1 },
+    visualCover: { width: "100%", height: "100%" },
+    visualCopy: { paddingHorizontal: spacing.sm, paddingVertical: spacing.sm },
+    visualTitle: { color: colors.text, fontSize: 13, fontWeight: "800", lineHeight: 17 },
+    visualDuration: {
+      position: "absolute", right: 6, bottom: 6,
+      overflow: "hidden", borderRadius: 4, paddingHorizontal: 5, paddingVertical: 2,
+      backgroundColor: alpha(colors.black, 0.8), color: colors.white, fontSize: 10, fontWeight: "800",
+    },
+    visualStatus: {
+      position: "absolute", left: 6, bottom: 6,
+      overflow: "hidden", borderRadius: 4, paddingHorizontal: 5, paddingVertical: 2,
+      backgroundColor: alpha(colors.black, 0.8), color: colors.white, fontSize: 10, fontWeight: "800",
+    },
+    visualMore: {
+      position: "absolute", top: 6, right: 6,
+      width: 32, height: 32, borderRadius: 16,
+      backgroundColor: alpha(colors.black, 0.7),
+      alignItems: "center", justifyContent: "center",
     },
     compactCard: {
       width: 132,

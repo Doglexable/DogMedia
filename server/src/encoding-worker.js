@@ -43,7 +43,7 @@ export function parseStreamFields(values = []) {
 
 export async function probeSource(filePath) {
   const { stdout } = await execFileAsync("ffprobe", [
-    "-v", "error", "-show_entries", "format=bit_rate,duration:stream=codec_type,width,height,bit_rate",
+    "-v", "error", "-show_entries", "format=bit_rate,duration,format_name:stream=codec_type,codec_name,width,height,bit_rate,duration",
     "-of", "json", filePath,
   ]);
   const data = JSON.parse(stdout || "{}");
@@ -54,6 +54,10 @@ export async function probeSource(filePath) {
   return {
     hasAudio: Boolean(audio),
     hasVideo: Boolean(video),
+    videoCodec: video?.codec_name || null,
+    audioCodec: audio?.codec_name || null,
+    audioDuration: Number(audio?.duration || 0),
+    container: data.format?.format_name || null,
     audioStreamCount,
     subtitleStreamCount,
     bitrate: Number(data.format?.bit_rate || video?.bit_rate || audio?.bit_rate || 0),
@@ -104,6 +108,22 @@ export function validateEncodedStreams(kind, source, encoded) {
   if (kind === "video" && !encoded.hasVideo) throw new Error("Encoded video is missing its video stream");
   if (kind === "video" && source.hasAudio && !encoded.hasAudio) {
     throw new Error("Encoded video is missing its source audio stream");
+  }
+  if (kind === "video" && encoded.videoCodec && encoded.videoCodec !== "h264") {
+    throw new Error("Encoded video must use H.264");
+  }
+  if (kind === "video" && encoded.hasAudio && encoded.audioCodec && encoded.audioCodec !== "aac") {
+    throw new Error("Encoded video audio must use AAC");
+  }
+  if (kind === "video" && encoded.container && !encoded.container.split(",").includes("mp4")) {
+    throw new Error("Encoded video must use MP4 container");
+  }
+  if (kind === "video" && source.duration > 0 && encoded.duration > 0
+      && (encoded.duration < source.duration * 0.85 || encoded.duration > source.duration * 1.15 + 1)) {
+    throw new Error("Encoded video duration differs from source");
+  }
+  if (kind === "video" && source.hasAudio && encoded.audioDuration === 0 && encoded.duration > 0) {
+    throw new Error("Encoded video audio has no duration");
   }
   if (kind === "audio" && !encoded.hasAudio) throw new Error("Encoded audio is missing its audio stream");
 }
@@ -199,10 +219,10 @@ export async function processEncodingJob({ dataDir, log, mediaId, pg, sourceVers
     }
     throw new Error("Source has no audio stream");
   }
-  const fallbackQuality = kind === "audio" && requestedQuality &&
-    !shouldCreateVariant(kind, source, ENCODING_PRESETS.audio[requestedQuality])
+  const fallbackQuality = (kind === "audio" || kind === "video") && requestedQuality &&
+    !shouldCreateVariant(kind, source, ENCODING_PRESETS[kind][requestedQuality])
     ? [...ENCODED_QUALITIES].reverse().find((quality) =>
-      shouldCreateVariant(kind, source, ENCODING_PRESETS.audio[quality]))
+      shouldCreateVariant(kind, source, ENCODING_PRESETS[kind][quality]))
     : null;
   const qualitiesToProcess = requestedQuality
     ? [...new Set([fallbackQuality, requestedQuality].filter(Boolean))]
@@ -284,6 +304,13 @@ export async function processEncodingJob({ dataDir, log, mediaId, pg, sourceVers
         mediaId, sourceVersion, quality, status: "ready",
         values: { filePath: relativePath, mimeType: outputMime(kind), byteSize: outputStats.size, progressPercent: 100, ...encoded },
       });
+      if (kind === "video") {
+        await pg.query(
+          `UPDATE media_assets SET playback_status = 'ready', playback_error = NULL
+           WHERE id = $1 AND source_version = $2 AND playback_status = 'preparing'`,
+          [mediaId, sourceVersion]
+        );
+      }
       created += 1;
     } catch (error) {
       await rm(temporaryPath, { force: true }).catch(() => {});
@@ -373,6 +400,14 @@ export async function runEncodingWorker({
           await redis.xack(URGENT_ENCODING_STREAM, URGENT_ENCODING_GROUP, messageId);
         } catch (error) {
           await pg.query(`UPDATE media_encoding_variants SET status = 'failed', last_error = $1, updated_at = NOW() WHERE media_id = $2 AND source_version = $3 AND quality = $4 AND status != 'ready'`, [error.message || "Encoding failed", mediaId, sourceVersion, quality]);
+          if (quality === "low") {
+            await pg.query(
+              `UPDATE media_assets SET playback_status = 'failed', playback_error = $3
+               WHERE id = $1 AND source_version = $2 AND playback_status = 'preparing'
+                 AND NOT EXISTS (SELECT 1 FROM media_encoding_variants WHERE media_id = $1 AND source_version = $2 AND status = 'ready')`,
+              [mediaId, sourceVersion, String(error.message || error).slice(0, 4000)]
+            );
+          }
           await redis.xack(URGENT_ENCODING_STREAM, URGENT_ENCODING_GROUP, messageId);
           log?.error?.({ err: error, mediaId, sourceVersion, quality }, "urgent encoding job failed");
         }
@@ -419,6 +454,12 @@ export async function runEncodingWorker({
               `UPDATE media_encoding_variants SET status = 'failed', last_error = $1, updated_at = NOW()
                WHERE media_id = $2 AND source_version = $3 AND status != 'ready'`,
               [error.message || "Encoding failed permanently", mediaId, sourceVersion]
+            );
+            await pg.query(
+              `UPDATE media_assets SET playback_status = 'failed', playback_error = $3
+               WHERE id = $1 AND source_version = $2 AND playback_status = 'preparing'
+                 AND NOT EXISTS (SELECT 1 FROM media_encoding_variants WHERE media_id = $1 AND source_version = $2 AND status = 'ready')`,
+              [mediaId, sourceVersion, String(error.message || error).slice(0, 4000)]
             );
             await redis.xack(ENCODING_STREAM, ENCODING_GROUP, messageId);
           } else {

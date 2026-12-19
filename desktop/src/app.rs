@@ -111,6 +111,7 @@ mod tests {
             description: None,
             duration: None,
             mime_type: None,
+            playback_status: None,
             category_id: None,
             category_name: None,
             category_path: None,

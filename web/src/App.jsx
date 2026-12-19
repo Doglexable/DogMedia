@@ -1,5 +1,5 @@
 import { useEffect, useState, Suspense } from "react";
-import { BrowserRouter, Routes, Route } from "react-router-dom";
+import { createBrowserRouter, RouterProvider, Routes, Route } from "react-router-dom";
 import { api, releasePlaybackLease } from "./api";
 import { AccessContext } from "./access-context";
 import { ConnectionError } from "./components/app-error-boundary";
@@ -104,6 +104,22 @@ function AccessGuard({ children }) {
   } }}>{children}</AccessContext.Provider>;
 }
 
+function AppRoutes() {
+  return (
+    <Suspense fallback={null}>
+      <Routes>
+        <Route path="/shared/likes/:token" element={<SharedLikedMusic />} />
+        <Route path="/embed/likes/:token" element={<SharedLikedMusic embed />} />
+        <Route path="/shared/music" element={<SharedMusic />} />
+        <Route path="/new-logo" element={<NewLogo />} />
+        <Route path="*" element={<AccessGuard><ProtectedApp /></AccessGuard>} />
+      </Routes>
+    </Suspense>
+  );
+}
+
+const router = createBrowserRouter([{ path: "*", element: <AppRoutes /> }]);
+
 export default function App() {
   useEffect(() => {
     const handleContextMenu = (event) => {
@@ -116,17 +132,5 @@ export default function App() {
     return () => window.removeEventListener("contextmenu", handleContextMenu);
   }, []);
 
-  return (
-    <BrowserRouter>
-      <Suspense fallback={null}>
-        <Routes>
-          <Route path="/shared/likes/:token" element={<SharedLikedMusic />} />
-          <Route path="/embed/likes/:token" element={<SharedLikedMusic embed />} />
-          <Route path="/shared/music" element={<SharedMusic />} />
-          <Route path="/new-logo" element={<NewLogo />} />
-          <Route path="*" element={<AccessGuard><ProtectedApp /></AccessGuard>} />
-        </Routes>
-      </Suspense>
-    </BrowserRouter>
-  );
+  return <RouterProvider router={router} />;
 }

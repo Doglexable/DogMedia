@@ -10,6 +10,7 @@ const MOBILE_ROW_HEIGHT = 60;
 
 export const VirtualMediaGrid = memo(function VirtualMediaGrid({
   activeId,
+  mediaType = "all",
   hasMore,
   isLiked,
   items,
@@ -57,8 +58,13 @@ export const VirtualMediaGrid = memo(function VirtualMediaGrid({
   }, []);
 
   const isMobile = width > 0 ? width <= 640 : (typeof window !== "undefined" && window.innerWidth <= 640);
-  const rowCount = items.length;
-  const estimatedRowHeight = isMobile ? MOBILE_ROW_HEIGHT : DESKTOP_ROW_HEIGHT;
+  const visual = mediaType === "video" || mediaType === "photo";
+  const columns = visual ? Math.max(1, Math.floor((width + 16) / (mediaType === "video" ? 290 : 190))) : 1;
+  const rowCount = Math.ceil(items.length / columns);
+  const cardWidth = visual ? Math.max(0, (width - (columns - 1) * 16) / columns) : 0;
+  const estimatedRowHeight = visual
+    ? mediaType === "video" ? cardWidth * 9 / 16 + 86 : cardWidth * 3 / 4 + 16
+    : isMobile ? MOBILE_ROW_HEIGHT : DESKTOP_ROW_HEIGHT;
 
   const virtualizer = useWindowVirtualizer({
     count: rowCount,
@@ -89,18 +95,18 @@ export const VirtualMediaGrid = memo(function VirtualMediaGrid({
   }, [hasMore, loadingMore, onLoadMore]);
 
   const renderedRows = useMemo(() => rows.map((virtualRow) => ({
-    item: items[virtualRow.index],
+    rowItems: items.slice(virtualRow.index * columns, (virtualRow.index + 1) * columns),
     virtualRow,
-  })), [items, rows]);
+  })), [items, rows, columns]);
 
   return (
-    <section className="library-browse-section" aria-label="Browse media">
+    <section className="library-browse-section" aria-label={visual ? `Browse ${mediaType}` : "Browse media"}>
       <div className="library-section-header">
-        <h2>Browse</h2>
+        <h2>{mediaType === "video" ? "Videos" : mediaType === "photo" ? "Photos" : "Browse"}</h2>
       </div>
 
-      <div className="media-track-list-shell">
-        <div className="media-track-list-header" aria-hidden="true">
+      <div className={visual ? `media-track-list-shell media-visual-list-shell media-visual-list-shell--${mediaType}` : "media-track-list-shell"}>
+        {!visual && <div className="media-track-list-header" aria-hidden="true">
           <div className="media-track-header-main">
             <span className="media-track-index-heading">#</span>
             <span>Title</span>
@@ -109,7 +115,7 @@ export const VirtualMediaGrid = memo(function VirtualMediaGrid({
             <span className="media-track-duration-heading"><FontAwesomeIcon icon={faClock} /></span>
           </div>
           <span />
-        </div>
+        </div>}
 
         <AnimatedList
           ref={containerRef}
@@ -120,13 +126,13 @@ export const VirtualMediaGrid = memo(function VirtualMediaGrid({
             width: "100%",
           }}
         >
-          {renderedRows.map(({ item, virtualRow }) => (
+          {renderedRows.map(({ rowItems, virtualRow }) => (
             <AnimatedListItem
-              key={item.id}
+              key={rowItems[0]?.id || virtualRow.index}
               index={virtualRow.index}
               data-index={virtualRow.index}
               ref={virtualizer.measureElement}
-              className="media-track-virtual-row"
+              className={visual ? "media-visual-virtual-row" : "media-track-virtual-row"}
               style={{
                 left: 0,
                 position: "absolute",
@@ -136,17 +142,31 @@ export const VirtualMediaGrid = memo(function VirtualMediaGrid({
                 willChange: "transform",
               }}
             >
-              <MediaCard
+              {visual ? <div className="media-visual-row" style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}>
+                {rowItems.map((item, itemIndex) => <MediaCard
+                  key={item.id}
+                  index={virtualRow.index * columns + itemIndex + 1}
+                  item={item}
+                  variant={visual ? mediaType : "row"}
+                  isActive={Number(activeId) === Number(item.id)}
+                  isLiked={isLiked?.(item.id) || false}
+                  onAddQueue={onAddQueue}
+                  onError={onNotice}
+                  onPlay={onPlay}
+                  onPlayNext={onPlayNext}
+                  onToggleLike={onToggleLike}
+                />)}
+              </div> : <MediaCard
                 index={virtualRow.index + 1}
-                item={item}
-                isActive={Number(activeId) === Number(item.id)}
-                isLiked={isLiked?.(item.id) || false}
+                item={rowItems[0]}
+                isActive={Number(activeId) === Number(rowItems[0].id)}
+                isLiked={isLiked?.(rowItems[0].id) || false}
                 onAddQueue={onAddQueue}
                 onError={onNotice}
                 onPlay={onPlay}
                 onPlayNext={onPlayNext}
                 onToggleLike={onToggleLike}
-              />
+              />}
             </AnimatedListItem>
           ))}
         </AnimatedList>

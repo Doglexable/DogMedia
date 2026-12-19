@@ -21,10 +21,8 @@ import { faPlay } from "@fortawesome/free-solid-svg-icons/faPlay";
 import { faXmark } from "@fortawesome/free-solid-svg-icons/faXmark";
 import { faCircleUser } from "@fortawesome/free-solid-svg-icons/faCircleUser";
 import { faStar } from "@fortawesome/free-solid-svg-icons/faStar";
-import { ProfileModal } from "./profile-modal";
-import { SettingsModal } from "./settings-modal";
 import { ThemeToggle } from "./theme-toggle";
-import { Link, useLocation } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { api, apiUrl, categoryThumbnailUrl, profilePictureUrl, readJsonArray } from "../api";
 import { SiteFooter } from "./site-footer";
 import { DesktopDownload } from "./desktop-download";
@@ -257,13 +255,12 @@ function AppDownloads({ mobile = false }) {
 
 function GlobalSidebar({ access, categories, categoriesLoading }) {
   const location = useLocation();
+  const navigate = useNavigate();
   const tier = access?.tier ?? 0;
   const [open, setOpen] = useState(false);
   const [compactSidebar] = useAppSetting(SETTINGS_KEYS.COMPACT_SIDEBAR);
   const [categoriesOpen, setCategoriesOpen] = useState(false);
   const [masterOpen, setMasterOpen] = useState(false);
-  const [profileOpen, setProfileOpen] = useState(false);
-  const [settingsOpen, setSettingsOpen] = useState(false);
   const [wrappedAvailable, setWrappedAvailable] = useState(() => {
     if (typeof window === "undefined") return false;
     try {
@@ -542,12 +539,12 @@ function GlobalSidebar({ access, categories, categoriesLoading }) {
           <AppDownloads />
           <button
             type="button"
-            className="global-sidebar-profile-btn"
+            className={`global-sidebar-profile-btn${["/settings/profile", "/settings/security", "/settings/bot-tokens"].includes(location.pathname) ? " global-sidebar-profile-btn--active" : ""}`}
             onClick={() => {
               close();
-              setProfileOpen(true);
+              navigate("/settings/profile");
             }}
-            aria-label="Open profile modal"
+            aria-label="Open profile settings"
           >
             <span className="global-sidebar-profile-avatar">
               <img
@@ -584,10 +581,10 @@ function GlobalSidebar({ access, categories, categoriesLoading }) {
           <div className="global-sidebar-footer-controls">
             <button
               type="button"
-              className="global-sidebar-settings-btn"
+              className={`global-sidebar-settings-btn${["/settings/preferences", "/settings/equalizer"].includes(location.pathname) ? " global-sidebar-settings-btn--active" : ""}`}
               onClick={() => {
                 close();
-                setSettingsOpen(true);
+                navigate("/settings/preferences");
               }}
               aria-label="Open settings"
               title="Settings & Audio EQ"
@@ -625,11 +622,11 @@ function GlobalSidebar({ access, categories, categoriesLoading }) {
         <BottomNavTab
           avatarUrl={profilePictureUrl(access?.profile_picture || access?.user?.profile_picture || "fine", "s")}
           icon={faCircleUser}
-          active={profileOpen}
+          active={location.pathname.startsWith("/settings")}
+          to="/settings/profile"
           onClick={() => {
             closeCategories();
             closeMaster();
-            setProfileOpen(true);
           }}
         >
           Profile
@@ -702,16 +699,6 @@ function GlobalSidebar({ access, categories, categoriesLoading }) {
         onClose={closeCategoryMenu}
         onFavorite={favoriteCategory}
         onPlay={playCategory}
-      />
-      <ProfileModal
-        isOpen={profileOpen}
-        onClose={() => setProfileOpen(false)}
-        access={access}
-      />
-      <SettingsModal
-        isOpen={settingsOpen}
-        onClose={() => setSettingsOpen(false)}
-        access={access}
       />
       {queueNotice && <div className="global-sidebar-queue-notice" role="status">{queueNotice}</div>}
     </>

@@ -13,6 +13,9 @@
 
 ## Status
 
+- **Execution status (2026-12-19)**: Implemented and audited against the machine-checkable criteria. The player bar, full player, and video controls open `MediaSettingsDialog`; quality reloads at the current position, speed uses GStreamer's rate seek, and the coordinator updates and expires the sleep timer. An audio-only WAV rate-seek test exercises the installed GStreamer runtime.
+- `cargo check --locked --manifest-path desktop/Cargo.toml` and `cargo test --locked --manifest-path desktop/Cargo.toml` passed (103 unit, 15 API contract, 9 playback-state tests). `cargo clippy --locked --manifest-path desktop/Cargo.toml` exited 0 with existing style warnings. Strict `-D warnings` still fails on pre-existing `collapsible_if`/`collapsible_match` warnings outside this plan; no unrelated source files were changed. Native GUI interaction was not manually checked in this audit.
+
 - **Priority**: P2
 - **Effort**: M
 - **Risk**: LOW

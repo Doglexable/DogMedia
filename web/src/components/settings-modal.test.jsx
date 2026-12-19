@@ -1,30 +1,17 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { SettingsModal } from "./settings-modal";
+import { AppSettingsSection } from "./settings-modal";
 
-describe("SettingsModal", () => {
-  it("renders nothing when isOpen is false", () => {
-    const markup = renderToStaticMarkup(
-      <SettingsModal isOpen={false} onClose={() => {}} access={{ username: "tester", tier: 0 }} />
-    );
-    expect(markup).toBe("");
-  });
+describe("AppSettingsSection", () => {
 
-  it("renders settings modal with tabs, optional switches, and actions when isOpen is true", () => {
+  it("renders preference switches without modal controls", () => {
     const markup = renderToStaticMarkup(
-      <SettingsModal
-        isOpen={true}
-        onClose={() => {}}
+      <AppSettingsSection
         access={{ username: "alice", tier: 100 }}
       />
     );
 
-    expect(markup).toContain('role="dialog"');
-    expect(markup).toContain('aria-modal="true"');
-    expect(markup).toContain('id="settings-modal-title"');
-    expect(markup).toContain("Settings</h2>");
-    expect(markup).toContain('class="settings-tab-label">Preferences</span>');
-    expect(markup).toContain('class="settings-tab-label">Audio Equalizer (EQ)</span>');
+    expect(markup).not.toContain('role="dialog"');
     expect(markup).toContain("Pengaturan Aplikasi &amp; Pemutaran</strong>");
     expect(markup).toContain("Autoplay media berikutnya</span>");
     expect(markup).toContain("Tampilkan terjemahan lirik</span>");
@@ -35,17 +22,13 @@ describe("SettingsModal", () => {
     expect(markup).toContain("Prioritaskan kualitas stream tinggi</span>");
     expect(markup).toContain("Sidebar navigasi ringkas</span>");
     expect(markup).toContain('class="settings-toggle-switch"');
-    expect(markup).toContain('aria-label="Close settings"');
-    expect(markup).toContain("Clear cache</span>");
-    expect(markup).toContain("Dogmedia Web");
+    expect(markup).not.toContain("Clear cache</span>");
   });
 
-  it("renders audio equalizer content when initialTab is eq", () => {
+  it("renders audio equalizer content for the EQ section", () => {
     const markup = renderToStaticMarkup(
-      <SettingsModal
-        isOpen={true}
-        initialTab="eq"
-        onClose={() => {}}
+      <AppSettingsSection
+        section="eq"
         access={{ username: "alice", tier: 100 }}
       />
     );

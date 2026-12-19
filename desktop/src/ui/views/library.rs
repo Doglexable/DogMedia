@@ -4,14 +4,46 @@ use super::super::*;
 use super::Featured;
 
 const LIST_PAGE_SIZE: usize = 100;
+const VISUAL_PAGE_SIZE: usize = 24;
 
 fn list_page_window(total: usize, requested_page: usize) -> (usize, usize) {
+    list_page_window_with_size(total, requested_page, LIST_PAGE_SIZE)
+}
+
+fn list_page_window_with_size(
+    total: usize,
+    requested_page: usize,
+    page_size: usize,
+) -> (usize, usize) {
     if total == 0 {
         return (0, 0);
     }
-    let last_page = (total - 1) / LIST_PAGE_SIZE;
-    let start = requested_page.min(last_page) * LIST_PAGE_SIZE;
-    (start, (start + LIST_PAGE_SIZE).min(total))
+    let last_page = (total - 1) / page_size;
+    let start = requested_page.min(last_page) * page_size;
+    (start, (start + page_size).min(total))
+}
+
+#[component]
+fn BrowseArtwork(app: Signal<NativeApp>, media: Media) -> Element {
+    let source = artwork_url(&app.read(), &media);
+    use_effect(use_reactive((&media,), move |(media,)| {
+        ensure_artwork(app, media);
+    }));
+    rsx! {
+        span { class: "browse-artwork",
+            if let Some(source) = source {
+                img { src: "{source}", alt: "" }
+            } else {
+                span { class: "browse-artwork-fallback", if media.is_video() { "▶" } else { "▧" } }
+            }
+            if media.is_video() && media.duration.unwrap_or(0.0) > 0.0 {
+                span { class: "browse-duration", "{format_duration(media.duration)}" }
+            }
+            if media.is_video() && media.playback_status.as_deref().is_some_and(|status| status != "ready") {
+                span { class: "browse-status", if media.playback_status.as_deref() == Some("failed") { "Unavailable" } else { "Preparing" } }
+            }
+        }
+    }
 }
 
 #[component]
@@ -96,8 +128,15 @@ pub(crate) fn Library(app: Signal<NativeApp>, engine: Signal<Option<PlaybackEngi
         };
     }
     let item_count = snapshot.library.items.len();
-    let (start, end) = list_page_window(item_count, requested_page);
-    let page = start / LIST_PAGE_SIZE;
+    let visual =
+        snapshot.media_filter == MediaFilter::Video || snapshot.media_filter == MediaFilter::Photo;
+    let page_size = if visual {
+        VISUAL_PAGE_SIZE
+    } else {
+        LIST_PAGE_SIZE
+    };
+    let (start, end) = list_page_window_with_size(item_count, requested_page, page_size);
+    let page = start / page_size;
     let can_load_more = snapshot.library.next_cursor.is_some() && !snapshot.library.loading;
 
     let title = if snapshot.favorites_only {
@@ -154,7 +193,8 @@ pub(crate) fn Library(app: Signal<NativeApp>, engine: Signal<Option<PlaybackEngi
                     }
                     span { "{item_count} items" }
                 }
-                div { class: "track-list",
+                div { class: if snapshot.media_filter == MediaFilter::Video { "track-list visual-track-list video-track-list" } else if snapshot.media_filter == MediaFilter::Photo { "track-list visual-track-list photo-track-list" } else { "track-list" },
+                    if snapshot.media_filter != MediaFilter::Video && snapshot.media_filter != MediaFilter::Photo {
                     div { class: "track-header", "aria-hidden": "true",
                         div { class: "track-header-main",
                             span { "#" }
@@ -166,6 +206,7 @@ pub(crate) fn Library(app: Signal<NativeApp>, engine: Signal<Option<PlaybackEngi
                             }
                         }
                         span {}
+                    }
                     }
                     if snapshot.library.loading && snapshot.library.items.is_empty() {
                         MediaListSkeleton { rows: 7 }
@@ -257,22 +298,33 @@ pub(crate) fn Library(app: Signal<NativeApp>, engine: Signal<Option<PlaybackEngi
                                 class: "track-main",
                                 role: "button",
                                 tabindex: "0",
-                                title: "Play {media.title()}",
-                                onclick: { let media = media.clone(); move |_| play_media(app, engine, media.clone(), true) },
+                                title: if media.is_photo() { format!("View {}", media.title()) } else { format!("Play {}", media.title()) },
+                                onclick: { let media = media.clone(); move |_| {
+                                    if !media.is_video() || media.playback_status.as_deref().is_none_or(|status| status == "ready") {
+                                        play_media(app, engine, media.clone(), true);
+                                    }
+                                } },
                                 onkeydown: {
                                     let media = media.clone();
                                     move |event: KeyboardEvent| {
                                         match event.key() {
                                             Key::Enter => {
-                                                play_media(app, engine, media.clone(), true);
+                                                if !media.is_video() || media.playback_status.as_deref().is_none_or(|status| status == "ready") {
+                                                    play_media(app, engine, media.clone(), true);
+                                                }
                                             }
                                             Key::Character(ref ch) if ch == " " => {
-                                                play_media(app, engine, media.clone(), true);
+                                                if !media.is_video() || media.playback_status.as_deref().is_none_or(|status| status == "ready") {
+                                                    play_media(app, engine, media.clone(), true);
+                                                }
                                             }
                                             _ => {}
                                         }
                                     }
                                 },
+                                if media.is_video() || media.is_photo() {
+                                    BrowseArtwork { app, media: media.clone() }
+                                }
                                 span { class: "track-leading", "aria-hidden": "true",
                                     span { class: "track-index", "{index + 1}" }
                                     span { class: "track-play", Icon { name: IconName::Play } }
@@ -355,7 +407,7 @@ pub(crate) fn Library(app: Signal<NativeApp>, engine: Signal<Option<PlaybackEngi
                             }
                         }
                     }
-                    if item_count > LIST_PAGE_SIZE {
+                    if item_count > page_size {
                         div { class: "empty-actions",
                             if start > 0 {
                                 Button { label: "Previous page".to_owned(), class: "secondary".to_owned(), onclick: move |_| {
@@ -383,7 +435,7 @@ pub(crate) fn Library(app: Signal<NativeApp>, engine: Signal<Option<PlaybackEngi
 
 #[cfg(test)]
 mod list_page_tests {
-    use super::list_page_window;
+    use super::{list_page_window, list_page_window_with_size};
 
     #[test]
     fn page_window_keeps_absolute_indexes_and_clamps_after_filtering() {
@@ -392,5 +444,6 @@ mod list_page_tests {
         assert_eq!(list_page_window(250, 1), (100, 200));
         assert_eq!(list_page_window(250, 2), (200, 250));
         assert_eq!(list_page_window(50, 9), (0, 50));
+        assert_eq!(list_page_window_with_size(50, 1, 24), (24, 48));
     }
 }

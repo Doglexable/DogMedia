@@ -5,6 +5,7 @@ import { faBookmark } from "@fortawesome/free-solid-svg-icons/faBookmark";
 import { faEllipsis } from "@fortawesome/free-solid-svg-icons/faEllipsis";
 import { faPlay } from "@fortawesome/free-solid-svg-icons/faPlay";
 import { formatDuration, getMediaFolderName } from "../global-player/player-utils";
+import { mediaThumbnailUrl } from "../../api";
 
 function getMediaLabel(mime) {
   if (typeof mime !== "string") return "File";
@@ -35,11 +36,17 @@ function formatAddedDate(value) {
   }).format(date);
 }
 
-function MediaCard({ index, item, isActive, isLiked, onAddQueue, onError, onPlay, onPlayNext, onToggleLike }) {
+function MediaCard({ index, item, variant = "row", isActive, isLiked, onAddQueue, onError, onPlay, onPlayNext, onToggleLike }) {
   const [menu, setMenu] = useState(null);
+  const [imageFailed, setImageFailed] = useState(false);
   const fullFolder = item.category_path || item.category_name || "Uncategorized";
   const folderName = (item.category_path || item.category_name) ? getMediaFolderName(item) : fullFolder;
   const isAudio = item.mime_type?.startsWith("audio/");
+  const visual = variant === "video" || variant === "photo";
+  const videoUnavailable = variant === "video" && item.playback_status && item.playback_status !== "ready";
+  const thumbSrc = mediaThumbnailUrl(item);
+
+  useEffect(() => setImageFailed(false), [thumbSrc]);
 
   useEffect(() => {
     if (!menu) return undefined;
@@ -75,13 +82,23 @@ function MediaCard({ index, item, isActive, isLiked, onAddQueue, onError, onPlay
 
   return (
     <article
-      className={`media-track${isActive ? " media-track--active" : ""}${menu ? " media-track--menu-open" : ""}`}
+      className={`media-track${visual ? ` media-visual-card media-visual-card--${variant}` : ""}${isActive ? " media-track--active" : ""}${menu ? " media-track--menu-open" : ""}`}
       onContextMenu={(event) => {
         event.preventDefault();
         openMenuAt(event.clientX, event.clientY);
       }}
     >
-      <button type="button" className="media-track-main" onClick={() => onPlay(item)} aria-label={`Play ${item.title}`}>
+      <button type="button" className="media-track-main" disabled={Boolean(videoUnavailable)} onClick={() => onPlay(item)} aria-label={`${variant === "photo" ? "View" : "Play"} ${item.title}`}>
+        {visual && <span className="media-visual-thumb">
+          {!imageFailed && thumbSrc ? <img src={thumbSrc} alt="" loading="lazy" onError={() => setImageFailed(true)} /> : <span className="media-visual-fallback" aria-hidden="true">{variant === "video" ? "▶" : "▧"}</span>}
+          {variant === "video" && item.duration > 0 && <span className="media-visual-duration">{formatDuration(item.duration)}</span>}
+          {videoUnavailable && <span className="media-visual-status">{item.playback_status === "failed" ? "Video unavailable" : "Preparing video"}</span>}
+        </span>}
+        {visual && <span className="media-visual-copy">
+          {variant === "video" && <strong title={item.title}>{item.title}</strong>}
+          {variant === "photo" && <strong className="media-visual-photo-title" title={item.title}>{item.title}</strong>}
+        </span>}
+        {!visual && <>
         <span className="media-track-leading" aria-hidden="true">
           <span className="media-track-index">{index}</span>
           <FontAwesomeIcon className="media-track-play" icon={faPlay} />
@@ -97,6 +114,7 @@ function MediaCard({ index, item, isActive, isLiked, onAddQueue, onError, onPlay
         <span className="media-track-folder" title={fullFolder}>{folderName}</span>
         <span className="media-track-added">{formatAddedDate(item.created_at)}</span>
         <span className="media-track-duration">{item.duration ? formatDuration(item.duration) : "-"}</span>
+        </>}
       </button>
 
       <span className="media-track-actions">

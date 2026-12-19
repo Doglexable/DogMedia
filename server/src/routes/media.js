@@ -16,7 +16,7 @@ import {
 } from "../category-cover.js";
 import { ensureArtworkPalette, sharePaletteAccent } from "../artwork-palette.js";
 import { isAllowedMediaBrowserRequest } from "../media-request-boundary.js";
-import { enqueueEncodingQuality, retryFailedEncoding } from "../encoding-queue.js";
+import { enqueueEncodingQuality, enqueueMissingVideoQualities, retryFailedEncoding } from "../encoding-queue.js";
 import { createEncodingAvailability } from "../encoding-availability.js";
 import { enqueueMediaFinalization } from "../media-finalization-queue.js";
 import { withActiveUpload } from "../upload-cleanup.js";
@@ -405,7 +405,7 @@ async function persistMediaUpload({ fastify, request, reply, fields, lyrics = nu
   await cleanupUploads(thumbUpload);
 
   const { rows: updated } = await fastify.pg.query(
-    "UPDATE media_assets SET file_path = $1, mime_type = $2, duration = $3, artists = $4, track_order = $5, thumbnail_path = $6, content_kind = $7 WHERE id = $8 RETURNING *",
+    "UPDATE media_assets SET file_path = $1, mime_type = $2, duration = $3, artists = $4, track_order = $5, thumbnail_path = $6, content_kind = $7, playback_status = CASE WHEN $2 LIKE 'video/%' THEN 'preparing' ELSE 'ready' END, playback_error = NULL WHERE id = $8 RETURNING *",
     [`${fields.category_id}/${storedName}`, mimeType, durationObj, artists, trackOrder, thumbnailPath, contentKind, mediaId]
   );
 
@@ -413,7 +413,15 @@ async function persistMediaUpload({ fastify, request, reply, fields, lyrics = nu
     await upsertUploadedLyrics(fastify.pg, mediaId, lyrics);
   }
 
-  await enqueueMediaFinalization({ redis: fastify.redis, mediaId, sourceVersion: updated[0].source_version });
+  try {
+    await enqueueMediaFinalization({ redis: fastify.redis, mediaId, sourceVersion: updated[0].source_version });
+  } catch (error) {
+    await fastify.pg.query(
+      "UPDATE media_assets SET playback_status = 'failed', playback_error = $2 WHERE id = $1 AND playback_status = 'preparing'",
+      [mediaId, String(error.message || error).slice(0, 4000)]
+    );
+    throw error;
+  }
 
   return reply.code(201).send({ ...updated[0], has_lyrics: Boolean(lyrics) });
 }
@@ -500,7 +508,9 @@ export async function replaceMediaFiles({
          artists = $4,
          content_kind = $5,
          source_version = source_version + CASE WHEN $7 THEN 1 ELSE 0 END,
-         thumbnail_path = $8
+         thumbnail_path = $8,
+         playback_status = CASE WHEN $7 AND $2 LIKE 'video/%' THEN 'preparing' WHEN $7 THEN 'ready' ELSE playback_status END,
+         playback_error = CASE WHEN $7 THEN NULL ELSE playback_error END
      WHERE id = $6
      RETURNING *`,
     [nextFilePath, nextMimeType, nextDuration, normalizeOptionalText(nextArtists), normalizeContentKind(existing.content_kind, nextMimeType), mediaId, Boolean(mainFileUpload), nextThumbnailPath]
@@ -508,7 +518,15 @@ export async function replaceMediaFiles({
 
   if (mainFileUpload) {
     await fastify.pg.query("DELETE FROM media_encoding_variants WHERE media_id = $1 AND source_version <> $2", [mediaId, updatedRows[0].source_version]);
-    await enqueueMediaFinalization({ redis: fastify.redis, mediaId, sourceVersion: updatedRows[0].source_version });
+    try {
+      await enqueueMediaFinalization({ redis: fastify.redis, mediaId, sourceVersion: updatedRows[0].source_version });
+    } catch (error) {
+      await fastify.pg.query(
+        "UPDATE media_assets SET playback_status = 'failed', playback_error = $2 WHERE id = $1 AND playback_status = 'preparing'",
+        [mediaId, String(error.message || error).slice(0, 4000)]
+      );
+      throw error;
+    }
   }
 
   if (thumbUpload && existing.thumbnail_path && existing.thumbnail_path !== nextThumbnailPath) {
@@ -666,6 +684,7 @@ export default async function (fastify, options = {}) {
       WHERE 1 = 1
     `;
     const params = [request.accessTier];
+    query += " AND ($1 >= 100 OR m.playback_status = 'ready')";
 
     const rawType = request.query?.type != null ? String(request.query.type).toLowerCase().trim() : "";
     const type = ["audio", "music", "video", "photo", "image"].includes(rawType) ? rawType : "all";
@@ -717,7 +736,7 @@ export default async function (fastify, options = {}) {
     const type = ["audio", "music", "video", "photo", "image"].includes(rawType) ? rawType : "all";
 
     const params = [request.accessTier, request.user.id];
-    const clauses = [];
+    const clauses = ["($1 >= 100 OR m.playback_status = 'ready')"];
     if (categoryId !== null) {
       params.push(categoryId);
       clauses.push(`m.category_id = $${params.length}`);
@@ -806,7 +825,7 @@ export default async function (fastify, options = {}) {
          array_to_string(ac.path_parts, ' / ') AS category_path
        FROM media_assets m
        JOIN accessible_categories ac ON ac.id = m.category_id
-       WHERE m.id = $2`,
+       WHERE m.id = $2 AND ($1 >= 100 OR m.playback_status = 'ready')`,
       [request.accessTier, id]
     );
     if (rows.length === 0) {
@@ -1223,7 +1242,7 @@ export default async function (fastify, options = {}) {
     }
     const { rows } = await fastify.pg.query(
       `${ACCESSIBLE_CATEGORY_TREE_SQL}
-       SELECT m.id, m.file_path, m.mime_type, m.content_kind, m.source_version
+       SELECT m.id, m.file_path, m.mime_type, m.content_kind, m.source_version, m.playback_status
        FROM media_assets m
        JOIN accessible_categories ac ON ac.id = m.category_id
        WHERE m.id = $2`,
@@ -1234,6 +1253,30 @@ export default async function (fastify, options = {}) {
       return rowCount
         ? reply.code(403).send({ error: "Access denied" })
         : reply.code(404).send({ error: "Not found" });
+    }
+    if (rows[0].playback_status === "failed") {
+      await fastify.pg.query(
+        "UPDATE media_assets SET playback_status = 'preparing', playback_error = NULL WHERE id = $1 AND source_version = $2",
+        [rows[0].id, rows[0].source_version]
+      );
+      try {
+        await enqueueMediaFinalization({ redis: fastify.redis, mediaId: rows[0].id, sourceVersion: rows[0].source_version });
+      } catch (error) {
+        await fastify.pg.query(
+          "UPDATE media_assets SET playback_status = 'failed', playback_error = $2 WHERE id = $1 AND playback_status = 'preparing'",
+          [rows[0].id, String(error.message || error).slice(0, 4000)]
+        );
+        throw error;
+      }
+      return reply.code(202).send({ status: "queued", stage: "media-finalization" });
+    }
+    if (request.body?.missing === true) {
+      if (!rows[0].mime_type?.startsWith("video/")) return reply.code(400).send({ error: "Only video has additional resolutions" });
+      const queued = await enqueueMissingVideoQualities({
+        pg: fastify.pg, redis: fastify.redis, mediaId: rows[0].id, sourceVersion: rows[0].source_version,
+      });
+      if (!queued.length) return reply.code(409).send({ error: "No missing video qualities to encode" });
+      return reply.code(202).send({ status: "queued", qualities: queued });
     }
     const force = request.body?.force === true;
     if (force && shouldNormalizeMatroskaSource(rows[0])) {
@@ -1369,7 +1412,7 @@ export default async function (fastify, options = {}) {
        SELECT m.id, m.duration, m.mime_type, m.source_version
        FROM media_assets m
        JOIN accessible_categories ac ON ac.id = m.category_id
-       WHERE m.id = $2`,
+       WHERE m.id = $2 AND ($1 >= 100 OR m.playback_status = 'ready')`,
       [request.accessTier, id]
     );
     if (rows.length === 0) return reply.code(404).send({ error: "Media not found" });
@@ -1470,7 +1513,7 @@ export default async function (fastify, options = {}) {
        SELECT m.id, m.mime_type, m.source_version
        FROM media_assets m
        JOIN accessible_categories ac ON ac.id = m.category_id
-       WHERE m.id = $2`,
+       WHERE m.id = $2 AND ($1 >= 100 OR m.playback_status = 'ready')`,
       [request.accessTier, mediaId]
     );
     const media = rows[0];
@@ -1509,7 +1552,7 @@ export default async function (fastify, options = {}) {
     }
     const { rows } = await fastify.pg.query(
       `${ACCESSIBLE_CATEGORY_TREE_SQL}
-       SELECT m.id, m.source_version, m.mime_type, m.file_path,
+       SELECT m.id, m.source_version, m.mime_type, m.file_path, m.playback_status, m.playback_error,
          COALESCE(jsonb_object_agg(v.quality, jsonb_build_object(
            'status', v.status, 'progress', v.progress_percent, 'attempts', v.attempts, 'error', v.last_error,
            'filePath', v.file_path
@@ -1517,8 +1560,8 @@ export default async function (fastify, options = {}) {
        FROM media_assets m
        JOIN accessible_categories ac ON ac.id = m.category_id
        LEFT JOIN media_encoding_variants v ON v.media_id = m.id AND v.source_version = m.source_version
-       WHERE m.id = $2
-       GROUP BY m.id, m.source_version, m.mime_type, m.file_path`,
+       WHERE m.id = $2 AND ($1 >= 100 OR m.playback_status = 'ready')
+       GROUP BY m.id, m.source_version, m.mime_type, m.file_path, m.playback_status, m.playback_error`,
       [request.accessTier, parsedId]
     );
     if (!rows.length) return reply.code(404).send({ error: "Not found" });
@@ -1548,6 +1591,8 @@ export default async function (fastify, options = {}) {
       mediaId: Number(row.id),
       sourceVersion: Number(row.source_version),
       mimeType: row.mime_type,
+      playbackStatus: row.playback_status,
+      playbackError: request.accessTier >= 100 ? row.playback_error : null,
       variants,
       availableQualities,
       statusUrl: `/api/media/${row.id}/encoding/status`,
@@ -1566,7 +1611,7 @@ export default async function (fastify, options = {}) {
       `${ACCESSIBLE_CATEGORY_TREE_SQL}
        SELECT m.* FROM media_assets m
        JOIN accessible_categories ac ON ac.id = m.category_id
-       WHERE m.id = $2`,
+       WHERE m.id = $2 AND ($1 >= 100 OR m.playback_status = 'ready')`,
       [request.accessTier, id]
     );
     if (rows.length === 0) return reply.code(404).send({ error: "Not found" });
@@ -1640,6 +1685,9 @@ export default async function (fastify, options = {}) {
       }
     }
     const protectedMedia = media.mime_type?.startsWith("audio/") || media.mime_type?.startsWith("video/");
+    if (protectedMedia && requestedQuality !== "ori" && actualQuality !== "ori" && actualQuality !== requestedQuality) {
+      await enqueueEncodingQuality({ pg: fastify.pg, redis: fastify.redis, mediaId: id, sourceVersion: media.source_version, quality: requestedQuality });
+    }
     if (protectedMedia && actualQuality === "ori" && request.accessTier < ORIGINAL_QUALITY_MIN_TIER) {
       if (requestedQuality !== "ori") {
         await enqueueEncodingQuality({ pg: fastify.pg, redis: fastify.redis, mediaId: id, sourceVersion: media.source_version, quality: requestedQuality });
@@ -1723,7 +1771,7 @@ export default async function (fastify, options = {}) {
        SELECT COALESCE(m.thumbnail_path, ac.cover_path) AS artwork_path
        FROM media_assets m
        JOIN accessible_categories ac ON ac.id = m.category_id
-       WHERE m.id = $2`,
+       WHERE m.id = $2 AND ($1 >= 100 OR m.playback_status = 'ready')`,
       [request.accessTier, id]
     );
     if (!rows.length) return reply.code(404).send({ error: "Media not found" });
@@ -1752,7 +1800,7 @@ export default async function (fastify, options = {}) {
       `${ACCESSIBLE_CATEGORY_TREE_SQL}
        SELECT m.* FROM media_assets m
        JOIN accessible_categories ac ON ac.id = m.category_id
-       WHERE m.id = $2`,
+       WHERE m.id = $2 AND ($1 >= 100 OR m.playback_status = 'ready')`,
       [request.accessTier, id]
     );
     if (rows.length === 0) {

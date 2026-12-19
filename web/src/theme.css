@@ -8026,6 +8026,11 @@ a {
   background: var(--hover-fill);
   border-color: color-mix(in srgb, var(--primary) 40%, var(--card-border));
 }
+.global-sidebar-profile-btn--active,
+.global-sidebar-settings-btn--active {
+  border-color: color-mix(in srgb, var(--primary) 55%, var(--card-border));
+  background: color-mix(in srgb, var(--primary) 12%, var(--card-bg));
+}
 .global-sidebar-profile-btn:focus-visible {
   outline: 2px solid var(--primary);
   outline-offset: 2px;

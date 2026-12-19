@@ -281,6 +281,28 @@ select:focus-visible {
 .library-heading h2 { margin: 4px 0 0; font-size: 22px; font-weight: 650; letter-spacing: -.025em; }
 .library-heading > span { color: var(--text-tertiary); font-family: ui-monospace, monospace; font-size: 11px; }
 .track-list { display: flex; flex-direction: column; width: 100%; min-width: 0; }
+.visual-track-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); align-items: start; gap: 14px; }
+.photo-track-list { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+.visual-track-list > .track-row { margin: 0; }
+.visual-track-list .media-track { display: block; min-height: 0; border: 1px solid var(--border); background: var(--surface); }
+.visual-track-list .track-main { position: relative; display: block; width: 100%; height: auto; }
+.browse-artwork { display: flex; width: 100%; aspect-ratio: 16 / 9; align-items: center; justify-content: center; overflow: hidden; border-radius: var(--radius-sm) var(--radius-sm) 0 0; background: var(--surface-soft); color: var(--text-tertiary); }
+.photo-track-list .browse-artwork { aspect-ratio: 4 / 3; }
+.browse-artwork img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.browse-artwork-fallback { font-size: 30px; }
+.browse-artwork { position: relative; }
+.browse-duration { position: absolute; right: 7px; bottom: 7px; padding: 3px 5px; border-radius: 4px; background: var(--surface-elevated); color: var(--text); font: 10px ui-monospace, monospace; }
+.browse-status { position: absolute; left: 7px; bottom: 7px; padding: 3px 5px; border-radius: 4px; background: var(--surface-elevated); color: var(--text); font: 10px ui-monospace, monospace; }
+.visual-track-list .track-leading, .visual-track-list .track-added { display: none; }
+.visual-track-list .track-title { padding: 10px 12px 12px; }
+.visual-track-list .track-title strong { font-size: 12px; }
+.visual-track-list .track-title small { display: none; }
+.visual-track-list .track-folder { display: none; }
+.visual-track-list .duration { display: none; }
+.photo-track-list .track-title, .photo-track-list .track-folder, .photo-track-list .duration { display: none; }
+.photo-track-list .track-main:focus-visible .track-title, .photo-track-list .media-track:hover .track-title { position: absolute; right: 0; bottom: 0; left: 0; display: block; background: var(--surface-elevated); }
+.visual-track-list .track-actions { position: absolute; top: 5px; right: 5px; padding: 0; }
+.visual-track-list .track-actions .icon-button { background: var(--surface-elevated); opacity: 1; }
 .track-header { display: grid; width: 100%; grid-template-columns: minmax(0, 1fr) 70px; min-height: 36px; align-items: center; border-bottom: 1px solid var(--border); color: var(--text-tertiary); font-family: ui-monospace, monospace; font-size: 9px; letter-spacing: .08em; text-transform: uppercase; }
 .track-header-main,
 .track-main { display: grid; width: 100%; min-width: 0; grid-template-columns: 44px minmax(220px, 1.5fr) minmax(130px, 0.75fr) minmax(100px, 0.55fr) 72px; align-items: center; }

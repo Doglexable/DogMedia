@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { api, mediaThumbnailUrl } from "../../api";
-import { summarizeEncodingStatus } from "../../pages/admin-import-utils";
+import { encodingStatusLabel, summarizeEncodingStatus } from "../../pages/admin-import-utils";
 import { replaceMediaFilesInChunks } from "./MediaUploadWorkspace";
 import LyricsEditorModal from "./LyricsEditorModal";
 import { useModalScrollLock } from "../../utils/modal-scroll-lock";
@@ -211,7 +211,7 @@ function EncodingProgress({ detailed = false, status }) {
         <div className="admin-encoding-progress__qualities">
           {summary.qualities.map((item) => (
             <span key={item.quality} data-status={item.status}>
-              {item.quality.toUpperCase()} · {item.status}{item.status === "processing" ? ` ${item.progress}%` : ""}
+              {item.quality.toUpperCase()} · {encodingStatusLabel(item.status)}{item.status === "processing" ? ` ${item.progress}%` : ""}
             </span>
           ))}
         </div>
@@ -237,13 +237,18 @@ export default function MediaMetadataEditorModal({
   const [offlineAllowed, setOfflineAllowed] = useState(false);
   const [file, setFile] = useState(null);
   const [artwork, setArtwork] = useState(null);
-  const [artworkPreview, setArtworkPreview] = useState("");
+  const [artworkPreview, setArtworkPreview] = useState(() => media ? mediaThumbnailUrl(media) : "");
   const [lyrics, setLyrics] = useState(null);
+  const [subtitleFile, setSubtitleFile] = useState(null);
+  const [subtitleTracks, setSubtitleTracks] = useState([]);
+  const [subtitleTargetId, setSubtitleTargetId] = useState("");
+  const [subtitleLanguage, setSubtitleLanguage] = useState("id");
   const [lyricsModalOpen, setLyricsModalOpen] = useState(false);
   const [targetLang, setTargetLang] = useState("id");
   const [translating, setTranslating] = useState(false);
   const [translateNotice, setTranslateNotice] = useState(null);
   const [saving, setSaving] = useState(false);
+  const [encodingRequesting, setEncodingRequesting] = useState(false);
   const [progress, setProgress] = useState(null);
   const [error, setError] = useState(null);
 
@@ -259,13 +264,28 @@ export default function MediaMetadataEditorModal({
     setFile(null);
     setArtwork(null);
     setLyrics(null);
+    setSubtitleFile(null);
+    setSubtitleTracks([]);
+    setSubtitleTargetId("");
+    setSubtitleLanguage("id");
     setTargetLang("id");
     setTranslating(false);
     setTranslateNotice(null);
     setSaving(false);
+    setEncodingRequesting(false);
     setProgress(null);
     setError(null);
   }, [isOpen, media]);
+
+  useEffect(() => {
+    if (!isOpen || !media?.mime_type?.startsWith("video/")) return undefined;
+    let cancelled = false;
+    api(`/api/media/${media.id}/subtitles`)
+      .then((res) => res.ok ? res.json() : [])
+      .then((tracks) => { if (!cancelled) setSubtitleTracks(Array.isArray(tracks) ? tracks : []); })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, [isOpen, media?.id, media?.mime_type]);
 
   useEffect(() => {
     if (!mediaData) {
@@ -290,6 +310,22 @@ export default function MediaMetadataEditorModal({
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [isOpen, onClose, saving]);
+
+  useEffect(() => {
+    if (!isOpen || !mediaData?.id || !Object.values(mediaData.encoding_status || {}).some((item) => item.status === "queued" || item.status === "processing")) return undefined;
+    let cancelled = false;
+    const timer = window.setInterval(async () => {
+      try {
+        const response = await api(`/api/media/${mediaData.id}/encoding/status`);
+        if (!response.ok) return;
+        const status = await response.json();
+        if (!cancelled) setMediaData((current) => current?.id === status.mediaId
+          ? { ...current, encoding_status: status.variants || {}, playback_status: status.playbackStatus, playback_error: status.playbackError }
+          : current);
+      } catch { /* Keep the last known status and retry on the next poll. */ }
+    }, 3000);
+    return () => { cancelled = true; window.clearInterval(timer); };
+  }, [isOpen, mediaData?.id, mediaData?.encoding_status]);
 
   const handleTranslate = async () => {
     if (!mediaData?.id || translating) return;
@@ -326,46 +362,58 @@ export default function MediaMetadataEditorModal({
 
   const isDirty = useMemo(() => {
     if (!media) return false;
+    const isAudio = media.mime_type?.startsWith("audio/");
+    const isVideo = media.mime_type?.startsWith("video/");
     return (
       title !== (media.title || "") ||
       description !== (media.description || "") ||
-      artists !== (media.artists || "") ||
-      trackOrder !== (media.track_order == null ? "" : String(media.track_order)) ||
-      duration !== (media.duration == null ? "" : String(media.duration)) ||
-      offlineAllowed !== Boolean(media.offline_allowed) ||
+      (isAudio && artists !== (media.artists || "")) ||
+      ((isAudio || isVideo) && trackOrder !== (media.track_order == null ? "" : String(media.track_order))) ||
+      ((isAudio || isVideo) && duration !== (media.duration == null ? "" : String(media.duration))) ||
+      (isAudio && offlineAllowed !== Boolean(media.offline_allowed)) ||
       file !== null ||
-      artwork !== null ||
-      lyrics !== null
+      (isVideo && artwork !== null) ||
+      (isAudio && lyrics !== null) ||
+      (isVideo && subtitleFile !== null)
     );
-  }, [artists, artwork, description, duration, file, lyrics, media, offlineAllowed, title, trackOrder]);
+  }, [artists, artwork, description, duration, file, lyrics, media, offlineAllowed, subtitleFile, title, trackOrder]);
 
   if (!isOpen || !mediaData) return null;
 
+  const isAudio = mediaData.mime_type?.startsWith("audio/");
+  const isVideo = mediaData.mime_type?.startsWith("video/");
+  const isImage = mediaData.mime_type?.startsWith("image/");
+
   const editingEncodingBusy = Object.values(mediaData.encoding_status || {})
     .some((item) => item.status === "queued" || item.status === "processing");
+  const missingVideoQualities = ["med", "high"].filter((quality) => !mediaData.encoding_status?.[quality]);
 
-  const handleRetryEncoding = async ({ force = false } = {}) => {
+  const handleRetryEncoding = async ({ missing = false } = {}) => {
     setError(null);
-    const response = await api(`/api/media/${mediaData.id}/encoding/retry`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ force }),
-    });
-    if (!response.ok) {
-      setError(await readApiError(response, "Encoding retry failed"));
-      return;
+    setEncodingRequesting(true);
+    try {
+      const response = await api(`/api/media/${mediaData.id}/encoding/retry`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ missing }),
+      });
+      if (!response.ok) throw new Error(await readApiError(response, "Encoding request failed"));
+      const result = await response.json();
+      setMediaData((current) => ({
+        ...current,
+        playback_status: current.playback_status === "failed" ? "preparing" : current.playback_status,
+        playback_error: null,
+        encoding_status: {
+          ...current.encoding_status,
+          ...Object.fromEntries((missing ? result.qualities || [] : Object.keys(current.encoding_status || {}).filter((quality) => current.encoding_status[quality].status === "failed"))
+            .map((quality) => [quality, { status: "queued", progress: 0, attempts: 0, error: null }])),
+        },
+      }));
+    } catch (cause) {
+      setError(cause.message || "Encoding request failed");
+    } finally {
+      setEncodingRequesting(false);
     }
-    setMediaData((current) => ({
-      ...current,
-      encoding_status: Object.fromEntries(
-        Object.entries(current.encoding_status || {}).map(([quality, value]) => [
-          quality,
-          force || value.status === "failed"
-            ? { ...value, status: "queued", progress: 0, attempts: 0, error: null }
-            : value,
-        ])
-      ),
-    }));
   };
 
   const handleSubmit = async (event) => {
@@ -376,7 +424,7 @@ export default function MediaMetadataEditorModal({
       return;
     }
 
-    if (duration) {
+    if ((isAudio || isVideo) && duration) {
       const parsedDuration = Number.parseFloat(duration);
       if (!Number.isFinite(parsedDuration) || parsedDuration < 0) {
         setError("Duration must be a valid non-negative number.");
@@ -384,8 +432,13 @@ export default function MediaMetadataEditorModal({
       }
     }
 
-    if (trackOrder && (!/^\d+$/.test(trackOrder) || Number.parseInt(trackOrder, 10) < 1)) {
+    if ((isAudio || isVideo) && trackOrder && (!/^\d+$/.test(trackOrder) || Number.parseInt(trackOrder, 10) < 1)) {
       setError("Track order must be a positive integer.");
+      return;
+    }
+
+    if (file && subtitleFile) {
+      setError("Save the video replacement first, then upload its subtitle.");
       return;
     }
 
@@ -399,11 +452,12 @@ export default function MediaMetadataEditorModal({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           title: title.trim(),
-          artists: artists.trim() || null,
-          track_order: trackOrder ? Number.parseInt(trackOrder, 10) : null,
           description: description || "",
-          duration: duration ? Math.floor(Number.parseFloat(duration)) : null,
-          offline_allowed: offlineAllowed,
+          ...((isAudio || isVideo) ? {
+            track_order: trackOrder ? Number.parseInt(trackOrder, 10) : null,
+            duration: duration ? Math.floor(Number.parseFloat(duration)) : null,
+          } : {}),
+          ...(isAudio ? { artists: artists.trim() || null, offline_allowed: offlineAllowed } : {}),
         }),
       });
 
@@ -411,18 +465,27 @@ export default function MediaMetadataEditorModal({
 
       let updated = await res.json();
       let replacementQueued = false;
-      if (file || artwork || lyrics) {
+      if (file || artwork || (isAudio && lyrics)) {
         setProgress(0);
         const replacement = await replaceMediaFilesInChunks({
           mediaId: mediaData.id,
           file,
           thumbnail: artwork,
-          lyricsFile: lyrics,
+          lyricsFile: isAudio ? lyrics : null,
           onWorkerQueued: onOpenUploadQueue,
           onProgress: setProgress,
         });
         replacementQueued = replacement.queued;
         if (replacement.media) updated = replacement.media;
+      }
+
+      if (isVideo && subtitleFile) {
+        const form = new FormData();
+        form.append("language", subtitleLanguage);
+        if (subtitleTargetId) form.append("replaceId", subtitleTargetId);
+        form.append("file", subtitleFile);
+        const subtitleResponse = await api(`/api/media/${mediaData.id}/subtitles`, { method: "POST", body: form });
+        if (!subtitleResponse.ok) throw new Error(await readApiError(subtitleResponse, "Subtitle upload failed"));
       }
 
       await onSave?.(updated, { replacementQueued });
@@ -445,7 +508,7 @@ export default function MediaMetadataEditorModal({
         <div className="admin-modal-header" style={styles.header}>
           <div>
             <h2 style={styles.title}>Edit {mediaData.title}</h2>
-            <p style={styles.subtitle}>Update metadata, artwork, source files, and encoding.</p>
+            <p style={styles.subtitle}>Edit this {isVideo ? "video" : isAudio ? "audio track" : isImage ? "photo" : "media item"} and its related files.</p>
           </div>
           <button type="button" style={styles.close} disabled={saving} onClick={onClose}>
             Close
@@ -477,7 +540,7 @@ export default function MediaMetadataEditorModal({
                     />
                   </div>
 
-                  <div style={styles.fieldGroup}>
+                  {isAudio && <div style={styles.fieldGroup}>
                     <label style={styles.label}>Artists</label>
                     <input
                       style={styles.input}
@@ -486,10 +549,10 @@ export default function MediaMetadataEditorModal({
                       placeholder="Unknown Artist"
                       disabled={saving}
                     />
-                  </div>
+                  </div>}
 
-                  <div style={styles.fieldGroup}>
-                    <label style={styles.label}>Track Order</label>
+                  {(isAudio || isVideo) && <div style={styles.fieldGroup}>
+                    <label style={styles.label}>{isVideo ? "Episode order" : "Track order"}</label>
                     <input
                       type="number"
                       min="1"
@@ -501,7 +564,7 @@ export default function MediaMetadataEditorModal({
                       disabled={saving}
                     />
                     <p style={styles.helpText}>Leave blank to clear the stored track order.</p>
-                  </div>
+                  </div>}
 
                   <div style={styles.fieldGroup}>
                     <label style={styles.label}>Description</label>
@@ -514,7 +577,7 @@ export default function MediaMetadataEditorModal({
                     />
                   </div>
 
-                  <div style={styles.fieldGroup}>
+                  {(isAudio || isVideo) && <div style={styles.fieldGroup}>
                     <label style={styles.label}>
                       Duration <span style={{ fontWeight: 400, textTransform: "none", letterSpacing: 0 }}>(seconds)</span>
                     </label>
@@ -529,9 +592,9 @@ export default function MediaMetadataEditorModal({
                       disabled={saving}
                     />
                     <p style={styles.helpText}>Leave blank to clear the stored duration; replacing the file can detect it again.</p>
-                  </div>
+                  </div>}
 
-                  {mediaData.mime_type?.startsWith("audio/") && (
+                  {isAudio && (
                     <label className="admin-protection-option">
                       <input
                         type="checkbox"
@@ -557,39 +620,45 @@ export default function MediaMetadataEditorModal({
                   <div style={styles.editReplacementBox}>
                     <div style={{ fontWeight: 800, color: "var(--text)", fontSize: 13 }}>Current file</div>
                     <div style={{ marginTop: 4, color: "var(--muted)", fontSize: 12 }}>
-                      {mediaData.mime_type || "Unknown type"} · {mediaData.duration != null ? formatDuration(mediaData.duration) : "unknown duration"}
+                      {mediaData.mime_type || "Unknown type"}{!isImage && ` · ${mediaData.duration != null ? formatDuration(mediaData.duration) : "unknown duration"}`}
                     </div>
+                    {mediaData.playback_status === "preparing" && <div role="status" style={{ marginTop: 6, color: "var(--muted)", fontSize: 12 }}>Preparing playback. This video is visible to admins until the first rendition is ready.</div>}
+                    {mediaData.playback_status === "failed" && <div role="alert" style={{ marginTop: 6, color: "var(--warning-text)", fontSize: 12 }}>Playback preparation failed: {mediaData.playback_error || "Unknown error"}</div>}
                     <EncodingProgress detailed status={mediaData.encoding_status} />
                     <div style={{ marginTop: 8, display: "flex", gap: 6, flexWrap: "wrap" }}>
-                      {Object.values(mediaData.encoding_status || {}).some((item) => item.status === "failed") && (
+                      {(mediaData.playback_status === "failed" || Object.values(mediaData.encoding_status || {}).some((item) => item.status === "failed")) && (
                         <button
                           type="button"
-                          disabled={saving}
-                          style={styles.button("secondary", saving)}
+                          disabled={saving || encodingRequesting}
+                          style={styles.button("secondary", saving || encodingRequesting)}
                           onClick={() => handleRetryEncoding()}
                         >
                           Retry failed
                         </button>
                       )}
-                      {mediaData.mime_type?.startsWith("video/") && (
+                      {isVideo && mediaData.encoding_status?.low?.status === "ready" && missingVideoQualities.length > 0 && (
                         <button
                           type="button"
-                          disabled={editingEncodingBusy || saving}
-                          style={styles.button("secondary", editingEncodingBusy || saving)}
-                          onClick={() => handleRetryEncoding({ force: true })}
+                          title="Proses hanya kualitas yang belum ada; LOW yang sudah siap tetap dipakai"
+                          disabled={editingEncodingBusy || encodingRequesting || saving}
+                          style={styles.button("secondary", editingEncodingBusy || encodingRequesting || saving)}
+                          onClick={() => handleRetryEncoding({ missing: true })}
                         >
-                          {editingEncodingBusy ? "Encoding active" : "Re-encode video"}
+                          Encode {missingVideoQualities.map((quality) => quality.toUpperCase()).join("/")}
                         </button>
                       )}
                     </div>
+                    {isVideo && missingVideoQualities.length > 0 && (
+                      <p style={styles.helpText}>Kualitas di atas resolusi atau bitrate sumber akan ditandai “Tidak perlu encode”. LOW yang sudah siap tidak diproses ulang.</p>
+                    )}
                   </div>
 
                   <div style={styles.fieldGroup}>
-                    <label style={styles.label}>Replace media file</label>
+                    <label style={styles.label}>Replace {isVideo ? "video" : isAudio ? "audio" : isImage ? "photo" : "media"} file</label>
                     <input
                       id="admin-edit-media-file"
                       type="file"
-                      accept="video/*,audio/*,image/*"
+                      accept={isVideo ? "video/*" : isAudio ? "audio/*" : isImage ? "image/*" : "video/*,audio/*,image/*"}
                       onChange={(e) => setFile(e.target.files[0] || null)}
                       style={styles.fileInput}
                       disabled={saving}
@@ -597,7 +666,7 @@ export default function MediaMetadataEditorModal({
                     <p style={styles.helpText}>Large files upload in chunks. If you replace this, the old media file is removed.</p>
                   </div>
 
-                  {(mediaData.mime_type?.startsWith("video/") || mediaData.mime_type?.startsWith("image/")) && (
+                  {isVideo && (
                     <div style={styles.fieldGroup}>
                       <label style={styles.label}>Replace artwork</label>
                       <div className="admin-edit-artwork-row">
@@ -635,7 +704,7 @@ export default function MediaMetadataEditorModal({
                     </div>
                   )}
 
-                  <div style={styles.fieldGroup}>
+                  {isAudio && <div style={styles.fieldGroup}>
                     <label style={styles.label}>Replace lyrics</label>
                     <input
                       id="admin-edit-media-lyrics"
@@ -646,9 +715,39 @@ export default function MediaMetadataEditorModal({
                       disabled={saving}
                     />
                     <p style={styles.helpText}>Use Whisper JSON. Existing lyrics stay unchanged unless you choose a new file.</p>
-                  </div>
+                  </div>}
 
-                  {mediaData?.mime_type?.startsWith("audio/") && (
+                  {isVideo && <div style={styles.fieldGroup}>
+                    <label style={styles.label}>Subtitle file</label>
+                    <input
+                      id="admin-edit-media-subtitle"
+                      type="file"
+                      accept=".vtt,.srt,.ass,.ssa,text/vtt,application/x-subrip"
+                      onChange={(e) => setSubtitleFile(e.target.files[0] || null)}
+                      style={styles.fileInput}
+                      disabled={saving}
+                    />
+                    <p style={styles.helpText}>Upload VTT, SRT, ASS, or SSA. Choose a track to replace, or add a new one.</p>
+                    <div className="admin-edit-subtitle-options">
+                      <select aria-label="Subtitle track" value={subtitleTargetId} onChange={(e) => {
+                        setSubtitleTargetId(e.target.value);
+                        const selected = subtitleTracks.find((track) => String(track.id) === e.target.value);
+                        if (selected) {
+                          const knownLanguages = { eng: "en", ind: "id", jpn: "ja", kor: "ko", spa: "es", fra: "fr" };
+                          const language = knownLanguages[selected.language] || selected.language;
+                          setSubtitleLanguage(["id", "en", "ja", "ko", "es", "fr"].includes(language) ? language : "und");
+                        }
+                      }} style={styles.input} disabled={saving}>
+                        <option value="">Add new subtitle track</option>
+                        {subtitleTracks.map((track) => <option key={track.id} value={track.id}>Replace {track.title || `Track ${track.streamIndex + 1}`} ({track.language || "und"})</option>)}
+                      </select>
+                      <select aria-label="Subtitle language" value={subtitleLanguage} onChange={(e) => setSubtitleLanguage(e.target.value)} style={styles.input} disabled={saving}>
+                        <option value="id">Indonesian</option><option value="en">English</option><option value="ja">Japanese</option><option value="ko">Korean</option><option value="es">Spanish</option><option value="fr">French</option><option value="und">Unknown</option>
+                      </select>
+                    </div>
+                  </div>}
+
+                  {isAudio && (
                     <div style={styles.fieldGroup}>
                       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10 }}>
                         <div>
@@ -672,9 +771,9 @@ export default function MediaMetadataEditorModal({
                     </div>
                   )}
 
-                  <div style={styles.fieldGroup}>
+                  {(isAudio || isVideo) && <div style={styles.fieldGroup}>
                     <label style={styles.label}>
-                      Terjemahkan {mediaData?.mime_type?.startsWith("video/") ? "Subtitle" : "Lirik"}
+                      Terjemahkan {isVideo ? "Subtitle" : "Lirik"}
                     </label>
                     <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap", marginTop: 4 }}>
                       <select
@@ -719,7 +818,7 @@ export default function MediaMetadataEditorModal({
                     <p style={styles.helpText}>
                       Terjemahkan otomatis via Google Apps Script (hanya admin). Bahasa Indonesia dipilih secara default.
                     </p>
-                  </div>
+                  </div>}
                 </div>
               </section>
             </div>

@@ -66,7 +66,7 @@ export default function UploadQueueViewer({ browserTransfer, error, jobs, loadin
               : job.status === "processing"
                 ? `Worker is assembling and indexing · started ${formatQueueAge(job.startedAt)}`
                 : job.status === "completed"
-                  ? `Media is ready · ${formatQueueAge(job.finishedAt)}`
+                  ? `Upload saved · playback preparation may continue · ${formatQueueAge(job.finishedAt)}`
                   : job.error || "Worker failed";
             return (
               <article className="admin-upload-queue-job" data-status={job.status} key={job.uploadId}>

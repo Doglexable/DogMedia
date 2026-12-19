@@ -490,6 +490,26 @@ textarea {
 
 /* Library cards ----------------------------------------------------------- */
 
+.media-visual-virtual-row { box-sizing: border-box; padding-bottom: 16px; }
+.media-visual-row { display: grid; gap: 16px; width: 100%; }
+.media-track.media-visual-card { display: block; position: relative; min-width: 0; min-height: 0; overflow: hidden; border: 1px solid var(--card-border); border-radius: 12px; background: var(--card-bg); }
+.media-visual-card .media-track-main { display: block; width: 100%; height: auto; text-align: left; }
+.media-visual-card .media-track-main:disabled { cursor: not-allowed; opacity: .75; }
+.media-visual-thumb { position: relative; display: grid; place-items: center; width: 100%; aspect-ratio: 16 / 9; overflow: hidden; background: var(--surface-solid); }
+.media-visual-card--photo .media-visual-thumb { aspect-ratio: 4 / 3; }
+.media-visual-thumb img { width: 100%; height: 100%; object-fit: cover; }
+.media-visual-fallback { color: var(--ink-tertiary); font-size: 2rem; }
+.media-visual-duration, .media-visual-status { position: absolute; right: 8px; bottom: 8px; padding: 3px 6px; border-radius: 4px; background: var(--surface-solid); color: var(--text); font: 600 .68rem var(--font-data); }
+.media-visual-status { right: auto; left: 8px; }
+.media-visual-copy { display: grid; min-width: 0; padding: 10px 12px 12px; }
+.media-visual-copy strong { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; color: var(--text); font-size: .86rem; line-height: 1.35; }
+.media-visual-card--photo .media-visual-copy { position: absolute; inset: auto 0 0; padding: 16px 10px 8px; background: linear-gradient(transparent, var(--surface-solid)); opacity: 0; pointer-events: none; }
+.media-visual-card--photo:hover .media-visual-copy, .media-visual-card--photo:focus-within .media-visual-copy { opacity: 1; }
+.media-visual-card .media-track-actions { position: absolute; top: 7px; right: 7px; padding: 0; }
+.media-visual-card .media-track-more { background: var(--surface-solid); color: var(--text); opacity: 1; transform: none; }
+.media-visual-card:focus-within { outline: 2px solid var(--primary); outline-offset: 2px; }
+@media (max-width: 640px) { .media-visual-row { gap: 10px; } .media-visual-virtual-row { padding-bottom: 10px; } }
+
 .library-browse-section {
   gap: 14px;
 }
