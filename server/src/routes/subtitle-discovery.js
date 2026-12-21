@@ -6,8 +6,8 @@ import { extname, join } from "node:path";
 import { promisify } from "node:util";
 import { ACCESSIBLE_CATEGORY_IDS_SQL } from "../category-access.js";
 import { serializeSubtitle } from "../subtitles.js";
-import { decryptSubtitleCredential, encryptSubtitleCredential, getSubtitleCredentialKey } from "../subtitle-credentials.js";
-import { checkSubdlKey, downloadSubdl, searchSubdl, SubdlError } from "../subdl.js";
+import { downloadSubdl, searchSubdl, SubdlError } from "../subdl.js";
+import { getSubdlApiKey } from "../subdl-config.js";
 import { normalizeSubtitleMatch } from "../subtitle-match.js";
 
 const execFileAsync = promisify(execFile);
@@ -61,39 +61,10 @@ async function accessibleVideo(fastify, request, reply) {
 export default async function subtitleDiscoveryRoutes(fastify, options = {}) {
   const dataDir = options.dataDir || process.env.DATA_DIR || join(process.cwd(), "data");
   const fetchImpl = options.fetchImpl || fetch;
-  const credentialKey = () => getSubtitleCredentialKey(dataDir);
-  const getApiKey = async (userId) => {
-    const { rows } = await fastify.pg.query("SELECT encrypted_key FROM subtitle_provider_keys WHERE user_id = $1 AND provider = 'subdl'", [userId]);
-    return rows[0] ? decryptSubtitleCredential(rows[0].encrypted_key, await credentialKey()) : null;
-  };
+  const apiKey = options.apiKey ?? getSubdlApiKey();
 
-  fastify.get("/subtitle-provider/subdl", async (request) => {
-    const { rows } = await fastify.pg.query("SELECT 1 FROM subtitle_provider_keys WHERE user_id = $1 AND provider = 'subdl'", [request.user.id]);
-    return { configured: rows.length > 0 };
-  });
-
-  fastify.put("/subtitle-provider/subdl", async (request, reply) => {
-    const apiKey = String(request.body?.apiKey || "").trim();
-    if (apiKey.length < 8 || apiKey.length > 512 || /\s/.test(apiKey)) {
-      return reply.code(400).send({ error: "Enter a SubDL API key with 8–512 characters and no spaces. This is different from SUBTITLE_CREDENTIAL_KEY." });
-    }
-    try { await checkSubdlKey(apiKey, fetchImpl); }
-    catch (error) {
-      if (error instanceof SubdlError) return reply.code(error.status).send({ error: error.message });
-      return reply.code(502).send({ error: "Could not verify the SubDL API key right now" });
-    }
-    const encrypted = encryptSubtitleCredential(apiKey, await credentialKey());
-    await fastify.pg.query(
-      `INSERT INTO subtitle_provider_keys (user_id, provider, encrypted_key) VALUES ($1, 'subdl', $2)
-       ON CONFLICT (user_id) DO UPDATE SET encrypted_key = EXCLUDED.encrypted_key, updated_at = NOW()`,
-      [request.user.id, encrypted],
-    );
-    return { configured: true };
-  });
-
-  fastify.delete("/subtitle-provider/subdl", async (request) => {
-    await fastify.pg.query("DELETE FROM subtitle_provider_keys WHERE user_id = $1 AND provider = 'subdl'", [request.user.id]);
-    return { configured: false };
+  fastify.get("/subtitle-provider/subdl", async () => {
+    return { configured: Boolean(apiKey) };
   });
 
   fastify.get("/media/:id/subtitle-match", async (request, reply) => {
@@ -132,8 +103,7 @@ export default async function subtitleDiscoveryRoutes(fastify, options = {}) {
   fastify.get("/media/:id/subtitle-candidates", async (request, reply) => {
     const media = await accessibleVideo(fastify, request, reply);
     if (!media) return;
-    const apiKey = await getApiKey(request.user.id);
-    if (!apiKey) return reply.code(409).send({ error: "Connect your SubDL key in web Settings first", code: "SUBDL_KEY_REQUIRED" });
+    if (!apiKey) return reply.code(503).send({ error: "SubDL API key is not configured on the server", code: "SUBDL_NOT_CONFIGURED" });
     const title = String(request.query?.title || media.subtitle_series_title || (media.content_kind === "video_episode" ? media.category_name : media.title) || "").trim().slice(0, 160);
     const explicitTitle = Boolean(request.query?.title);
     const filename = request.query?.strategy === "filename" ? media.original_filename : explicitTitle ? "" : media.original_filename;
@@ -216,8 +186,7 @@ export default async function subtitleDiscoveryRoutes(fastify, options = {}) {
       [request.user.id, media.id, candidate.providerFileId],
     );
     if (existing.length) return serializePersonal(existing[0]);
-    const apiKey = await getApiKey(request.user.id);
-    if (!apiKey) return reply.code(409).send({ error: "Connect your SubDL key in web Settings first" });
+    if (!apiKey) return reply.code(503).send({ error: "SubDL API key is not configured on the server", code: "SUBDL_NOT_CONFIGURED" });
     let bytes;
     try {
       bytes = await downloadSubdl({ apiKey, candidate, fetchImpl, maxBytes: MAX_BYTES });

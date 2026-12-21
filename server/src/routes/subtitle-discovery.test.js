@@ -3,15 +3,14 @@ import { describe, expect, it, vi } from "vitest";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { encryptSubtitleCredential, getSubtitleCredentialKey } from "../subtitle-credentials.js";
 import subtitleDiscoveryRoutes from "./subtitle-discovery.js";
 
-function buildApp(query, tier = 0) {
+function buildApp(query, tier = 0, apiKey = "test-provider-key") {
   const app = Fastify();
   app.decorate("pg", { query });
   app.decorate("redis", { get: vi.fn(), incr: vi.fn(async () => 1), expire: vi.fn(), set: vi.fn(async () => "OK"), eval: vi.fn(async () => 1) });
   app.addHook("onRequest", async (request) => { request.user = { id: 42 }; request.accessTier = tier; });
-  return app.register(subtitleDiscoveryRoutes, { prefix: "/api" });
+  return app.register(subtitleDiscoveryRoutes, { prefix: "/api", apiKey });
 }
 
 describe("personal subtitle access", () => {
@@ -37,6 +36,16 @@ describe("personal subtitle access", () => {
     await app.close();
   });
 
+  it("reports missing server configuration without a 500", async () => {
+    const query = vi.fn(async () => ({ rows: [{ id: 9, mime_type: "video/mp4", title: "Film" }] }));
+    const app = await buildApp(query, 0, "");
+    expect((await app.inject({ method: "GET", url: "/api/subtitle-provider/subdl" })).json()).toEqual({ configured: false });
+    const response = await app.inject({ method: "GET", url: "/api/media/9/subtitle-candidates?title=Film" });
+    expect(response.statusCode).toBe(503);
+    expect(response.json().code).toBe("SUBDL_NOT_CONFIGURED");
+    await app.close();
+  });
+
   it("lets admins correct episode metadata and rejects malformed IDs", async () => {
     const query = vi.fn(async (sql) => sql.includes("SELECT m.id, m.title")
       ? { rows: [{ id: 9, mime_type: "video/mp4", content_kind: "video_episode", title: "E3", category_name: "Show" }] }
@@ -55,13 +64,10 @@ describe("personal subtitle access", () => {
 
   it("imports one VTT subtitle and reuses it without another provider download", async () => {
     const dataDir = await mkdtemp(join(tmpdir(), "pfs-subtitle-import-"));
-    const key = await getSubtitleCredentialKey(dataDir);
-    const encrypted = encryptSubtitleCredential("test-provider-key", key);
     const cache = new Map();
     let saved = null;
     const query = vi.fn(async (sql) => {
       if (sql.includes("SELECT m.id, m.title")) return { rows: [{ id: 9, title: "Film", mime_type: "video/mp4", content_kind: "film" }] };
-      if (sql.includes("SELECT encrypted_key")) return { rows: [{ encrypted_key: encrypted }] };
       if (sql.includes("SELECT * FROM user_media_subtitles WHERE user_id")) return { rows: saved ? [saved] : [] };
       if (sql.includes("INSERT INTO user_media_subtitles")) {
         saved = { id: 17, user_id: 42, media_id: 9, language: "id", title: "Film.vtt", format: "vtt", has_ass_styling: false, vtt_path: "subtitles/users/42/9/a.vtt" };
@@ -82,7 +88,7 @@ describe("personal subtitle access", () => {
       expire: async () => 1,
     });
     app.addHook("onRequest", async (request) => { request.user = { id: 42 }; request.accessTier = 0; });
-    await app.register(subtitleDiscoveryRoutes, { prefix: "/api", dataDir, fetchImpl });
+    await app.register(subtitleDiscoveryRoutes, { prefix: "/api", dataDir, fetchImpl, apiKey: "test-provider-key" });
     try {
       const search = await app.inject({ method: "GET", url: "/api/media/9/subtitle-candidates?title=Film" });
       expect(search.statusCode).toBe(200);

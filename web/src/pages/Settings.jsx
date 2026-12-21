@@ -20,7 +20,7 @@ const SECTIONS = {
   profile: { label: "Profile", icon: faCircleUser, group: "account", description: "Manage your account details and avatar." },
   security: { label: "Security", icon: faLock, group: "account", description: "Change your account password." },
   "bot-tokens": { label: "Bot Tokens", icon: faKey, group: "integrations", description: "Manage read-only stream access for your Discord bot and other integrations." },
-  subtitles: { label: "Subtitles", icon: faKey, group: "integrations", description: "Connect your own subtitle provider key for films and anime." },
+  subtitles: { label: "Subtitles", icon: faKey, group: "integrations", description: "Check subtitle search availability for films and anime." },
   preferences: { label: "Preferences", icon: faGear, group: "app", description: "Choose how Dogmedia behaves on this web browser." },
   equalizer: { label: "Audio EQ", icon: faSliders, group: "app", description: "Shape audio playback and save your equalizer to your account." },
 };

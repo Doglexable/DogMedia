@@ -110,7 +110,7 @@ export function SubtitleSearchDialog({ media, initialMatch = null, onClose, onIm
         </div>}
         <button type="submit" disabled={busy || (queryMode === "title" && !title.trim())}>{busy ? "Searching…" : "Search SubDL"}</button>
       </form>
-      {message && <p role="status">{message} {message.includes("key") && <a href="/settings/subtitles">Open subtitle settings</a>}</p>}
+      {message && <p role="status">{message}</p>}
       <div className="subtitle-search-results">
         {items.map((item) => <article key={item.lookupId}>
           <div><strong>{item.title}</strong><small>{formatLanguageLabel(item.language)} · {item.format.toUpperCase()}{item.season ? ` · S${item.season}` : ""}{item.episode ? ` E${item.episode}` : ""}{item.hearingImpaired ? " · Hearing impaired" : ""}</small>{item.release && <small>{item.release}</small>}{item.match === "review" && <small>Check the episode before importing.</small>}</div>

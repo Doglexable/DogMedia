@@ -45,6 +45,8 @@ admin password from `.env` after the migration succeeds.
 The Compose file supplies its own container addresses for PostgreSQL and Redis,
 so the development `DATABASE_URL` and `REDIS_URL` values in `.env` do not need
 to be changed for this setup.
+To enable SubDL subtitle search, set `SUBDL_API_KEY` in the same `.env` file.
+One server key serves all accounts; the web Settings page shows its availability.
 
 Build the images, start the backing services, apply the database migrations,
 and then start the application:
