@@ -63,7 +63,7 @@ function RepeatIcon({ mode }) {
 }
 
 export function FullPlayer({
-  autoPlay, currentMedia, duration, hasNext, hasPrev, isAudio, isImage, isVideo,
+  currentMedia, duration, hasNext, hasPrev, isAudio, isImage, isVideo,
   loopMode, mediaRef, meta, muted, paused, position, queueOpen, resumePos,
   shuffleEnabled, sleepTimerRemaining, sleepTimerMode, hasPlaylist, streamSrc, thumbFailed, thumbSrc, volume, onAdvance,
   onChangeVolume, onEnded, onLoadedMetadata, onOpenQueue, onPause, onPlay,
@@ -525,7 +525,6 @@ export function FullPlayer({
   if (isVideo) {
     return (
       <VideoPlayer
-        autoPlay={autoPlay}
         currentMedia={currentMedia}
         duration={duration}
         hasNext={hasNext}

@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { api } from "../../api";
 import { useAccess } from "../../access-context";
@@ -11,6 +11,7 @@ export function SubtitleSearchDialog({ media, initialMatch = null, onClose, onIm
   const access = useAccess();
   const titleId = useId();
   const [title, setTitle] = useState(initialMatch?.seriesTitle || media?.title || "");
+  const titleEditedRef = useRef(false);
   const [queryMode, setQueryMode] = useState(initialMatch ? "title" : "metadata");
   const [originalFilename, setOriginalFilename] = useState(media?.original_filename || "");
   const [type, setType] = useState(initialMatch?.type || (media?.content_kind === "video_episode" ? "tv" : "movie"));
@@ -31,7 +32,7 @@ export function SubtitleSearchDialog({ media, initialMatch = null, onClose, onIm
       if (!active || !match) return;
       setOriginalFilename(match.originalFilename || "");
       if (initialMatch) return;
-      setTitle(match.title || media.title || "");
+      if (!titleEditedRef.current) setTitle(match.title || media.title || "");
       setType(match.type || "movie");
       setSeason(match.season || "");
       setEpisode(match.episode || "");
@@ -39,12 +40,6 @@ export function SubtitleSearchDialog({ media, initialMatch = null, onClose, onIm
     }).catch(() => {});
     return () => { active = false; };
   }, [initialMatch, media.id, media.title]);
-
-  useEffect(() => {
-    const onKey = (event) => { if (event.key === "Escape") onClose(); };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
 
   async function search(event) {
     event.preventDefault();
@@ -89,13 +84,23 @@ export function SubtitleSearchDialog({ media, initialMatch = null, onClose, onIm
     finally { setImporting(null); setShareCandidate(null); }
   }
 
-  return createPortal(<div className="subtitle-search-overlay" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
+  return createPortal(<div
+    className="subtitle-search-overlay"
+    onClick={(event) => event.stopPropagation()}
+    onKeyDown={(event) => {
+      event.stopPropagation();
+      if (event.key === "Escape") {
+        event.preventDefault();
+        onClose();
+      }
+    }}
+  >
     <section className="subtitle-search-dialog" role="dialog" aria-modal="true" aria-labelledby={titleId}>
       <header><h2 id={titleId}>Find subtitles</h2><button type="button" onClick={onClose} aria-label="Close subtitle search">×</button></header>
       <p>Choose a subtitle for this video. The title and search details are sent to SubDL when you search.</p>
       <form onSubmit={search}>
         <label>Search using<select value={queryMode} onChange={(event) => setQueryMode(event.target.value)}><option value="metadata">Saved match details</option><option value="title">Title</option>{originalFilename && <option value="filename">Original filename</option>}</select></label>
-        {queryMode === "filename" ? <p>Original filename: {originalFilename}</p> : <label>Title<input value={title} onChange={(event) => { setTitle(event.target.value); setQueryMode("title"); }} maxLength={160} required={queryMode === "title"} autoFocus /></label>}
+        {queryMode === "filename" ? <p>Original filename: {originalFilename}</p> : <label>Title<input value={title} onChange={(event) => { titleEditedRef.current = true; setTitle(event.target.value); setQueryMode("title"); }} maxLength={160} required={queryMode === "title"} autoFocus /></label>}
         <label>Type<select value={type} onChange={(event) => setType(event.target.value)}><option value="movie">Film</option><option value="tv">Series / anime</option></select></label>
         <label>Languages <span>(comma separated: id,en,ja)</span><input value={languages} onChange={(event) => setLanguages(event.target.value)} required /></label>
         {type === "tv" && <div className="subtitle-search-numbers">

@@ -16,7 +16,17 @@ const VideoMiniPlayer = memo(function VideoMiniPlayer({
   duration = 0,
   position = 0,
   paused = true,
+  mediaRef,
+  streamSrc,
+  muted,
+  volume,
   thumbSrc,
+  onPlay,
+  onPause,
+  onTimeUpdate,
+  onLoadedMetadata,
+  onEnded,
+  onPreventMenu,
   onToggle,
   onSeek,
   onOpenFull,
@@ -60,7 +70,26 @@ const VideoMiniPlayer = memo(function VideoMiniPlayer({
         style={{ viewTransitionName: mediaViewTransitionName(currentMedia?.id) }}
         onClick={onOpenFull}
       >
-        {thumbSrc && !thumbError ? (
+        {streamSrc ? (
+          <video
+            ref={mediaRef}
+            src={streamSrc}
+            poster={!thumbError ? thumbSrc : undefined}
+            className="video-mini-video"
+            controls={false}
+            controlsList="nodownload noplaybackrate"
+            disableRemotePlayback
+            preload="metadata"
+            playsInline
+            muted={muted || volume <= 0}
+            onContextMenu={onPreventMenu}
+            onPlay={onPlay}
+            onPause={onPause}
+            onTimeUpdate={onTimeUpdate}
+            onLoadedMetadata={onLoadedMetadata}
+            onEnded={onEnded}
+          />
+        ) : thumbSrc && !thumbError ? (
           <img
             src={thumbSrc}
             alt={currentMedia?.title || "Video thumbnail"}

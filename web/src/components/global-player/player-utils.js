@@ -21,6 +21,16 @@ export function seekAndMaybePlay(mediaElement, position, autoplay) {
   if (autoplay && mediaElement.paused) mediaElement.play().catch(() => {});
 }
 
+export function getVideoHandoff(mediaElement, fallbackPosition = 0, fallbackPaused = true) {
+  const observed = Number(mediaElement?.currentTime);
+  const loaded = Number(mediaElement?.readyState) >= 1;
+  const useObserved = Number.isFinite(observed) && observed >= 0 && (loaded || observed > 0);
+  return {
+    position: useObserved ? observed : Math.max(0, Number(fallbackPosition) || 0),
+    autoplay: loaded ? !mediaElement.paused : !fallbackPaused,
+  };
+}
+
 export function formatDuration(seconds) {
   const totalSeconds = Math.floor(Number(seconds));
   if (!Number.isFinite(totalSeconds) || totalSeconds <= 0) return "0:00";

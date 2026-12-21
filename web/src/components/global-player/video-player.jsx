@@ -95,7 +95,6 @@ export function unlockScreenOrientation() {
 }
 
 export function VideoPlayer({
-  autoPlay,
   currentMedia,
   duration,
   hasNext,
@@ -548,8 +547,9 @@ export function VideoPlayer({
   useEffect(() => {
     const handleKeyDown = (e) => {
       if (e.defaultPrevented) return;
+      if (subtitleSearchOpen || document.querySelector(".subtitle-search-overlay")) return;
       const tag = e.target?.tagName?.toLowerCase();
-      if (tag === "input" || tag === "textarea" || e.target?.isContentEditable) return;
+      if (tag === "input" || tag === "textarea" || tag === "select" || e.target?.isContentEditable) return;
 
       switch (e.key.toLowerCase()) {
         case " ":
@@ -674,6 +674,7 @@ export function VideoPlayer({
     onToggle,
     onToggleMute,
     selectedSubtitleId,
+    subtitleSearchOpen,
     showFeedbackToast,
     subtitles,
     toggleFullscreen,
@@ -705,7 +706,6 @@ export function VideoPlayer({
           controlsList="nodownload noplaybackrate"
           disableRemotePlayback
           preload="metadata"
-          autoPlay={autoPlay}
           muted={muted || volume <= 0}
           className="video-player-video"
           crossOrigin="anonymous"

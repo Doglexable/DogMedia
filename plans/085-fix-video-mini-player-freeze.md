@@ -17,7 +17,13 @@
 - **Depends on**: None
 - **Category**: bugfix
 - **Planned at**: commit `f71da27`, 2026-12-19
-- **Execution status**: Direncanakan
+- **Execution status**: Diimplementasikan; uji browser interaktif tertunda
+
+## Implementasi
+
+- Preview mini player kini memakai video aktif ketika URL stream tersedia; thumbnail menjadi fallback saat stream belum siap.
+- Posisi dan status putar disimpan pada kedua arah perpindahan full ↔ mini, lalu diterapkan sebelum playback dimulai pada elemen baru. Minimize tidak lagi memaksa video pause.
+- Tes utilitas handoff dan markup preview mini sudah ditambahkan. Uji interaktif di browser tetap diperlukan untuk memastikan transisi visual dan sinkronisasi pada koneksi lambat.
 
 ## Why this matters
 

@@ -321,11 +321,11 @@ export default function MediaMetadataEditorModal({
   useEffect(() => {
     if (!isOpen) return undefined;
     const handleKeyDown = (e) => {
-      if (e.key === "Escape" && !saving) onClose();
+      if (e.key === "Escape" && !saving && !subtitleSearchOpen && !lyricsModalOpen) onClose();
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [isOpen, onClose, saving]);
+  }, [isOpen, lyricsModalOpen, onClose, saving, subtitleSearchOpen]);
 
   useEffect(() => {
     if (!isOpen || !mediaData?.id || !Object.values(mediaData.encoding_status || {}).some((item) => item.status === "queued" || item.status === "processing")) return undefined;
@@ -525,7 +525,7 @@ export default function MediaMetadataEditorModal({
   };
 
   return (
-    <div className="admin-modal-overlay premium-modal-overlay" style={styles.overlay} onClick={saving ? undefined : onClose}>
+    <div className="admin-modal-overlay premium-modal-overlay" style={styles.overlay} onClick={saving || subtitleSearchOpen || lyricsModalOpen ? undefined : onClose}>
       <div
         className="admin-modal premium-modal"
         style={styles.modal}

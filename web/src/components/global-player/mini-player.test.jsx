@@ -78,4 +78,17 @@ describe("MiniPlayer", () => {
     expect(playingMarkup).toContain("video-mini-play-btn");
     expect(playingMarkup).toContain('aria-label="Pause"');
   });
+
+  it("uses a live video preview when a stream is ready", () => {
+    const markup = renderToStaticMarkup(<MiniPlayer
+      currentMedia={{ id: 7, title: "Live preview", mime_type: "video/mp4" }}
+      streamSrc="/api/media/7/stream"
+      thumbSrc="/api/media/7/thumbnail"
+      paused={false}
+    />);
+    expect(markup).toContain('<video');
+    expect(markup).toContain('class="video-mini-video"');
+    expect(markup).toContain('src="/api/media/7/stream"');
+    expect(markup).not.toContain('class="video-mini-thumb"');
+  });
 });

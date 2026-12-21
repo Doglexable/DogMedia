@@ -20,6 +20,7 @@ import {
   getAutoQueueEndpoint,
   getCategoryQuery as categoryQuery,
   getCompletionAction,
+  getVideoHandoff,
   getMediaMeta as mediaMeta,
   getNextLoopMode as nextLoopMode,
   getPlaylistSuggestionRoute,
@@ -1538,45 +1539,37 @@ export function GlobalPlayerProvider({ children }) {
 
   const openFullPlayer = useCallback(() => {
     if (!currentMedia) return;
+    if (isVideo) {
+      const handoff = getVideoHandoff(mediaRef.current, position, paused);
+      pendingSeekPositionRef.current = handoff.position;
+      setShouldAutoPlay(handoff.autoplay);
+    }
     runViewTransition(() => setPlayerExpanded(true), { className: "player-expand-transition" });
-  }, [currentMedia]);
+  }, [currentMedia, isVideo, paused, position]);
 
   const closeFullPlayer = useCallback(() => {
-    if (!isAudio) {
-      if (mediaRef.current) {
-        if (!mediaRef.current.paused) {
-          mediaRef.current.pause();
-        }
-        const currentPos = mediaRef.current.currentTime || position || 0;
-        pendingSeekPositionRef.current = currentPos;
-      } else if (position > 0) {
-        pendingSeekPositionRef.current = position;
-      }
-      setPaused(true);
+    if (isVideo) {
+      const handoff = getVideoHandoff(mediaRef.current, position, paused);
+      pendingSeekPositionRef.current = handoff.position;
+      setShouldAutoPlay(handoff.autoplay);
     }
     runViewTransition(() => {
       setPlayerExpanded(false);
       if (isRouteFullPlayer) navigate("/");
     }, { className: "player-view-transition" });
-  }, [isAudio, isRouteFullPlayer, navigate, position]);
+  }, [isRouteFullPlayer, isVideo, navigate, paused, position]);
 
   const prevIsRouteFullPlayerRef = useRef(isRouteFullPlayer);
   useEffect(() => {
-    if (prevIsRouteFullPlayerRef.current && !isRouteFullPlayer && !isAudio) {
-      if (mediaRef.current) {
-        if (!mediaRef.current.paused) {
-          mediaRef.current.pause();
-        }
-        const currentPos = mediaRef.current.currentTime || position || 0;
-        pendingSeekPositionRef.current = currentPos;
-      } else if (position > 0) {
+    if (prevIsRouteFullPlayerRef.current && !isRouteFullPlayer && isVideo) {
+      if (pendingSeekPositionRef.current == null) {
         pendingSeekPositionRef.current = position;
+        setShouldAutoPlay(!paused);
       }
-      setPaused(true);
       setPlayerExpanded(false);
     }
     prevIsRouteFullPlayerRef.current = isRouteFullPlayer;
-  }, [isAudio, isRouteFullPlayer, position]);
+  }, [isRouteFullPlayer, isVideo, paused, position]);
 
   const togglePlayback = useCallback(() => {
     if (observingExclusiveSession) return;
@@ -1785,6 +1778,7 @@ export function GlobalPlayerProvider({ children }) {
   }, [currentMedia, duration, sendNowPlaying, sendPlaybackEvent]);
 
   const handlePause = useCallback(() => {
+    if (isVideo && pendingSeekPositionRef.current != null) return;
     const nextPosition = mediaRef.current?.currentTime || 0;
     const now = new Date().toISOString();
     pauseStartedAtRef.current = now;
@@ -1804,7 +1798,7 @@ export function GlobalPlayerProvider({ children }) {
       nextPosition,
       mediaRef.current?.duration || duration || currentMedia?.duration || 0
     );
-  }, [currentMedia, duration, saveResumePosition, sendNowPlaying, sendPlaybackEvent]);
+  }, [currentMedia, duration, isVideo, saveResumePosition, sendNowPlaying, sendPlaybackEvent]);
 
   const handleTimeUpdate = useCallback(() => {
     if (observingExclusiveSession) return;
@@ -2070,6 +2064,7 @@ export function GlobalPlayerProvider({ children }) {
 
     const handleKeyDown = (event) => {
       if (event.defaultPrevented) return;
+      if (document.querySelector(".subtitle-search-overlay")) return;
 
       if (event.key === "Escape") {
         if (queueOpen) {
@@ -2274,30 +2269,9 @@ export function GlobalPlayerProvider({ children }) {
             />
           )}
 
-          {isVideo && !isFullPlayer && (
-            <video
-              ref={mediaRef}
-              src={streamSrc}
-              controls={false}
-              controlsList="nodownload noplaybackrate"
-              disableRemotePlayback
-              preload="metadata"
-              autoPlay={!paused}
-              muted={muted || volume <= 0}
-              style={hiddenMediaStyle}
-              onContextMenu={preventMediaMenu}
-              onPlay={handlePlay}
-              onPause={handlePause}
-              onTimeUpdate={handleTimeUpdate}
-              onLoadedMetadata={handleLoadedMetadata}
-              onEnded={handleEnded}
-            />
-          )}
-
           {isFullPlayer ? (
             <Suspense fallback={null}>
             <FullPlayer
-              autoPlay={!paused}
               currentMedia={currentMedia}
               duration={duration}
               hasNext={canGoNext}
@@ -2372,6 +2346,13 @@ export function GlobalPlayerProvider({ children }) {
               sleepTimerMode={sleepTimerMode}
               hasPlaylist={queueTotal > 1}
               streamSrc={streamSrc}
+              mediaRef={mediaRef}
+              onPlay={handlePlay}
+              onPause={handlePause}
+              onTimeUpdate={handleTimeUpdate}
+              onLoadedMetadata={handleLoadedMetadata}
+              onEnded={handleEnded}
+              onPreventMenu={preventMediaMenu}
               thumbSrc={thumbSrc}
               volume={volume}
               quality={quality}

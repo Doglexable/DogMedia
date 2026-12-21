@@ -4,6 +4,7 @@ import {
   getArtistLabel,
   getAutoQueueEndpoint,
   getCompletionAction,
+  getVideoHandoff,
   formatDuration,
   getMediaFolderName,
   getMediaMeta,
@@ -50,6 +51,20 @@ describe("seekAndMaybePlay", () => {
     expect(events).toEqual([["seek", 50], ["play", 50]]);
     seekAndMaybePlay(media, 50, false);
     expect(events).toHaveLength(2);
+  });
+});
+
+describe("getVideoHandoff", () => {
+  it("captures the playing video's position for both player layouts", () => {
+    expect(getVideoHandoff({ readyState: 4, currentTime: 83.4, paused: false }, 82, true))
+      .toEqual({ position: 83.4, autoplay: true });
+    expect(getVideoHandoff({ readyState: 4, currentTime: 83.4, paused: true }, 82, false))
+      .toEqual({ position: 83.4, autoplay: false });
+  });
+
+  it("keeps the last position when the new video has not loaded metadata", () => {
+    expect(getVideoHandoff({ readyState: 0, currentTime: 0, paused: true }, 83, false))
+      .toEqual({ position: 83, autoplay: true });
   });
 });
 

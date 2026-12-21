@@ -1,11 +1,12 @@
 # Indeks rencana implementasi
 
-Diperbarui 2026-12-20. Tabel ini mencantumkan setiap file rencana di folder `plans/`. Nomor 001 dan 002 dipakai ulang untuk dua kelompok rencana berbeda; gunakan nama dan tautan file sebagai identitas. Nomor 038 tidak mempunyai file rencana.
+Diperbarui 2026-12-21. Tabel ini mencantumkan setiap file rencana di folder `plans/`. Nomor 001 dan 002 dipakai ulang untuk dua kelompok rencana berbeda; gunakan nama dan tautan file sebagai identitas. Nomor 038 tidak mempunyai file rencana.
 
-Status **Selesai (tercatat)** berasal dari indeks historis pada commit `8b7054e` dan bukan hasil pengujian ulang hari ini. **Ada di kode** berarti fitur yang direncanakan sudah ditemukan dalam kode, tetapi seluruh kriteria penerimaannya belum diaudit. Rencana 082–084 masih ada di working tree dan belum di-commit.
+Status **Selesai (tercatat)** berasal dari indeks historis pada commit `8b7054e` dan bukan hasil pengujian ulang hari ini. **Ada di kode** berarti fitur yang direncanakan sudah ditemukan dalam kode, tetapi seluruh kriteria penerimaannya belum diaudit.
 
 ## Pekerjaan yang belum tuntas
 
+- [085 — perbaikan video mini player](085-fix-video-mini-player-freeze.md): preview langsung dan kontinuitas full ↔ mini diimplementasikan; uji browser interaktif tertunda.
 - [089 — pencarian subtitle gratis film dan anime](089-free-film-anime-subtitle-discovery.md): pencarian dan metadata web/server/Android diimplementasikan; adapter SubDL teruji langsung, alur akun dan GUI klien tertunda.
 - [090 — posisi dan gaya subtitle pemutar video](090-redesign-subtitle-safe-area.md): diimplementasikan di web, Android, dan desktop; uji GUI nyata lintas perangkat tertunda.
 - [088 — redesign katalog video dan foto lintas aplikasi](088-redesign-video-photo-lists-cross-platform.md): layout dan skeleton web, Android, serta desktop diimplementasikan; hitungan grid dan CSS web diverifikasi, GUI runtime Android/desktop tertunda.
@@ -104,7 +105,7 @@ Status **Selesai (tercatat)** berasal dari indeks historis pada commit `8b7054e`
 | 082 | [Embed favorit musik pengguna](082-embed-favorite-music.md) | Diimplementasikan; belum di-commit |
 | 083 | [Ketersediaan kualitas stream dan preferensi kualitas tinggi](083-stream-quality-availability-and-preference.md) | Diimplementasikan; uji browser manual tertunda |
 | 084 | [Kunci scroll halaman belakang saat modal web terbuka](084-lock-background-scroll-for-web-modals.md) | Diimplementasikan; uji browser manual tertunda |
-| 085 | [Perbaiki video mini player yang freeze saat diputar](085-fix-video-mini-player-freeze.md) | Direncanakan |
+| 085 | [Perbaiki video mini player yang freeze saat diputar](085-fix-video-mini-player-freeze.md) | Diimplementasikan; uji browser interaktif tertunda |
 | 086 | [Tampilkan film dan anime setelah rendition pertama siap diputar](086-publish-video-after-playable-encoding.md) | Alur upload baru diimplementasikan; penerimaan browser dan replacement atomik tertunda |
 | 087 | [Pindahkan Profile dan Settings web ke halaman Settings](087-move-web-profile-and-settings-modals-to-settings-page.md) | Selesai |
 | 088 | [Redesign katalog video dan foto di web, Android, dan desktop](088-redesign-video-photo-lists-cross-platform.md) | Sebagian berjalan; uji GUI manual tertunda |
