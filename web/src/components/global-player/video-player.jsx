@@ -23,6 +23,8 @@ import { SettingsControl } from "./settings-panel";
 import { SpotifyConnectBar } from "./spotify-connect-bar";
 import { formatDuration } from "./player-utils";
 import { SubtitlesMenu, formatLanguageLabel } from "./subtitles-menu";
+import { containedVideoRect, subtitleBottomInset } from "./subtitle-layout";
+import { SubtitleSearchDialog } from "./subtitle-search-dialog";
 import { AssSubtitleController } from "./ass-subtitle-manager";
 import { mediaViewTransitionName } from "../../utils/view-transitions";
 
@@ -155,6 +157,13 @@ export function VideoPlayer({
   const [subtitles, setSubtitles] = useState([]);
   const [selectedSubtitleId, setSelectedSubtitleId] = useState(null);
   const [subtitleMode, setSubtitleMode] = useState("ass");
+  const [subtitlePrefs, setSubtitlePrefs] = useState(() => {
+    try { return { position: "normal", size: "medium", ...JSON.parse(localStorage.getItem("dogmedia.subtitle.preferences") || "{}") }; }
+    catch { return { position: "normal", size: "medium" }; }
+  });
+  const [subtitleRect, setSubtitleRect] = useState(null);
+  const [activeCue, setActiveCue] = useState("");
+  const [subtitleSearchOpen, setSubtitleSearchOpen] = useState(false);
 
   const mediaDuration = duration || currentMedia?.duration || 0;
   const max = Math.max(mediaDuration, position, 1);
@@ -180,15 +189,10 @@ export function VideoPlayer({
 
     async function loadSubtitles() {
       try {
-        const res = await api(`/api/media/${mediaId}/subtitles`);
-        if (!res.ok) {
-          if (!cancelled) {
-            setSubtitles([]);
-            setSelectedSubtitleId(null);
-          }
-          return;
-        }
-        const data = await res.json();
+        const [res, mine] = await Promise.all([api(`/api/media/${mediaId}/subtitles`), api(`/api/media/${mediaId}/my-subtitles`)]);
+        const shared = res.ok ? await res.json() : [];
+        const personal = mine.ok ? await mine.json() : [];
+        const data = [...(Array.isArray(shared) ? shared : []), ...(Array.isArray(personal) ? personal : [])];
         if (!cancelled && Array.isArray(data)) {
           setSubtitles(data);
           const defaultSub = data.find((s) => s.isDefault) || data[0];
@@ -232,7 +236,7 @@ export function VideoPlayer({
         assControllerRef.current = new AssSubtitleController(videoEl);
       }
 
-      const assUrl = `/api/media/${currentMedia?.id}/subtitles/${selectedTrack.id}/ass`;
+      const assUrl = selectedTrack.assUrl || `/api/media/${currentMedia?.id}/subtitles/${selectedTrack.id}/ass`;
       assControllerRef.current.attach(assUrl).catch((err) => {
         console.warn("Failed to render ASS styling, switching to VTT:", err);
         setSubtitleMode("vtt");
@@ -246,11 +250,45 @@ export function VideoPlayer({
       // If in VTT mode and track is selected, enable native track
       if (videoEl.textTracks) {
         for (let i = 0; i < videoEl.textTracks.length; i++) {
-          videoEl.textTracks[i].mode = selectedTrack ? "showing" : "disabled";
+          videoEl.textTracks[i].mode = selectedTrack ? "hidden" : "disabled";
         }
       }
     }
   }, [currentMedia?.id, mediaRef, selectedSubtitleId, selectedTrack, subtitleMode]);
+
+  useEffect(() => {
+    const stage = cardRef.current;
+    const video = mediaRef.current;
+    if (!stage || !video) return;
+    const measure = () => setSubtitleRect(containedVideoRect(stage.clientWidth, stage.clientHeight, video.videoWidth, video.videoHeight));
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(stage);
+    video.addEventListener("loadedmetadata", measure);
+    window.addEventListener("resize", measure);
+    return () => { observer.disconnect(); video.removeEventListener("loadedmetadata", measure); window.removeEventListener("resize", measure); };
+  }, [currentMedia?.id, mediaRef]);
+
+  useEffect(() => {
+    const video = mediaRef.current;
+    if (!video || !selectedTrack || (subtitleMode === "ass" && selectedTrack.hasAssStyling)) { setActiveCue(""); return; }
+    const track = video.textTracks?.[0];
+    if (!track) return;
+    track.mode = "hidden";
+    const update = () => setActiveCue(Array.from(track.activeCues || []).map((cue) => cue.text || "").join("\n"));
+    track.addEventListener("cuechange", update);
+    video.addEventListener("seeked", update);
+    update();
+    return () => { track.removeEventListener("cuechange", update); video.removeEventListener("seeked", update); };
+  }, [mediaRef, currentMedia?.id, selectedTrack, subtitleMode]);
+
+  const updateSubtitlePrefs = (patch) => {
+    setSubtitlePrefs((current) => {
+      const next = { ...current, ...patch };
+      try { localStorage.setItem("dogmedia.subtitle.preferences", JSON.stringify(next)); } catch { /* storage unavailable */ }
+      return next;
+    });
+  };
 
   // Clean up ASS controller on unmount
   useEffect(() => {
@@ -684,11 +722,17 @@ export function VideoPlayer({
               kind="subtitles"
               label={formatLanguageLabel(selectedTrack.language)}
               srcLang={selectedTrack.language}
-              src={`/api/media/${currentMedia?.id}/subtitles/${selectedTrack.id}/vtt`}
+              src={selectedTrack.vttUrl || `/api/media/${currentMedia?.id}/subtitles/${selectedTrack.id}/vtt`}
               default
             />
           )}
         </video>
+
+        {activeCue && subtitleRect && (
+          <div className={`video-player-cue video-player-cue--${subtitlePrefs.size}`} style={{ left: subtitleRect.left, top: subtitleRect.top, width: subtitleRect.width, height: subtitleRect.height }} aria-live="off">
+            <span style={{ bottom: subtitleBottomInset(subtitleRect.height, showHud, subtitlePrefs.position === "higher") }}>{activeCue}</span>
+          </div>
+        )}
 
         {/* Floating Feedback Toast */}
         {toast && (
@@ -879,11 +923,14 @@ export function VideoPlayer({
               {/* Right Controls */}
               <div className="video-player-controls-group">
                 {/* Subtitles Menu */}
-                {subtitles.length > 0 && (
+                {(
                   <SubtitlesMenu
                     subtitles={subtitles}
                     selectedSubtitleId={selectedSubtitleId}
                     subtitleMode={subtitleMode}
+                    subtitlePrefs={subtitlePrefs}
+                    onSubtitlePrefsChange={updateSubtitlePrefs}
+                    onSearch={() => setSubtitleSearchOpen(true)}
                     onSelectSubtitle={(id) => {
                       setSelectedSubtitleId(id);
                       const track = subtitles.find((s) => s.id === id);
@@ -998,6 +1045,14 @@ export function VideoPlayer({
         canTakeOver={canTakeOver}
         onTakeOver={onTakeOver}
       />
+      {subtitleSearchOpen && currentMedia && <SubtitleSearchDialog
+        media={currentMedia}
+        onClose={() => setSubtitleSearchOpen(false)}
+        onImported={(track) => {
+          setSubtitles((current) => current.some((item) => item.id === track.id) ? current : [...current, track]);
+          setSelectedSubtitleId(track.id);
+        }}
+      />}
     </div>
   );
 }

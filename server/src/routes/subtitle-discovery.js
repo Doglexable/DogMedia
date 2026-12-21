@@ -1,0 +1,327 @@
+import { createReadStream } from "node:fs";
+import { copyFile, mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { execFile } from "node:child_process";
+import { createHash, randomUUID } from "node:crypto";
+import { extname, join } from "node:path";
+import { promisify } from "node:util";
+import { ACCESSIBLE_CATEGORY_IDS_SQL } from "../category-access.js";
+import { serializeSubtitle } from "../subtitles.js";
+import { decryptSubtitleCredential, encryptSubtitleCredential, getSubtitleCredentialKey } from "../subtitle-credentials.js";
+import { checkSubdlKey, downloadSubdl, searchSubdl, SubdlError } from "../subdl.js";
+import { normalizeSubtitleMatch } from "../subtitle-match.js";
+
+const execFileAsync = promisify(execFile);
+const FORMATS = new Set([".srt", ".vtt", ".ass", ".ssa"]);
+const MAX_BYTES = 8 * 1024 * 1024;
+
+function serializePersonal(row) {
+  return {
+    id: `mine:${row.id}`,
+    mediaId: Number(row.media_id),
+    language: row.language,
+    title: row.title,
+    format: row.format,
+    isDefault: false,
+    hasAssStyling: row.has_ass_styling,
+    vttUrl: `/api/media/${row.media_id}/my-subtitles/${row.id}/vtt`,
+    assUrl: row.ass_path ? `/api/media/${row.media_id}/my-subtitles/${row.id}/ass` : null,
+    source: row.provider,
+  };
+}
+
+async function accessibleVideo(fastify, request, reply) {
+  const id = Number(request.params.id);
+  if (!Number.isInteger(id) || id <= 0) {
+    reply.code(400).send({ error: "Invalid media ID" });
+    return null;
+  }
+  const { rows } = await fastify.pg.query(
+    `${ACCESSIBLE_CATEGORY_IDS_SQL}
+     SELECT m.id, m.title, m.mime_type, m.content_kind, m.original_filename,
+            m.subtitle_type, m.subtitle_series_title, m.subtitle_year, m.subtitle_season,
+            m.subtitle_episode, m.subtitle_absolute_episode, m.subtitle_imdb_id, m.subtitle_tmdb_id,
+            c.name AS category_name
+     FROM media_assets m
+     JOIN categories c ON c.id = m.category_id
+     JOIN accessible_categories ac ON ac.id = c.id
+     WHERE m.id = $2`,
+    [request.accessTier, id],
+  );
+  if (!rows.length) {
+    reply.code(404).send({ error: "Media not found" });
+    return null;
+  }
+  if (!rows[0].mime_type?.startsWith("video/")) {
+    reply.code(400).send({ error: "Subtitles are only supported for video" });
+    return null;
+  }
+  return rows[0];
+}
+
+export default async function subtitleDiscoveryRoutes(fastify, options = {}) {
+  const dataDir = options.dataDir || process.env.DATA_DIR || join(process.cwd(), "data");
+  const fetchImpl = options.fetchImpl || fetch;
+  const credentialKey = () => getSubtitleCredentialKey(dataDir);
+  const getApiKey = async (userId) => {
+    const { rows } = await fastify.pg.query("SELECT encrypted_key FROM subtitle_provider_keys WHERE user_id = $1 AND provider = 'subdl'", [userId]);
+    return rows[0] ? decryptSubtitleCredential(rows[0].encrypted_key, await credentialKey()) : null;
+  };
+
+  fastify.get("/subtitle-provider/subdl", async (request) => {
+    const { rows } = await fastify.pg.query("SELECT 1 FROM subtitle_provider_keys WHERE user_id = $1 AND provider = 'subdl'", [request.user.id]);
+    return { configured: rows.length > 0 };
+  });
+
+  fastify.put("/subtitle-provider/subdl", async (request, reply) => {
+    const apiKey = String(request.body?.apiKey || "").trim();
+    if (apiKey.length < 8 || apiKey.length > 512 || /\s/.test(apiKey)) {
+      return reply.code(400).send({ error: "Enter a SubDL API key with 8–512 characters and no spaces. This is different from SUBTITLE_CREDENTIAL_KEY." });
+    }
+    try { await checkSubdlKey(apiKey, fetchImpl); }
+    catch (error) {
+      if (error instanceof SubdlError) return reply.code(error.status).send({ error: error.message });
+      return reply.code(502).send({ error: "Could not verify the SubDL API key right now" });
+    }
+    const encrypted = encryptSubtitleCredential(apiKey, await credentialKey());
+    await fastify.pg.query(
+      `INSERT INTO subtitle_provider_keys (user_id, provider, encrypted_key) VALUES ($1, 'subdl', $2)
+       ON CONFLICT (user_id) DO UPDATE SET encrypted_key = EXCLUDED.encrypted_key, updated_at = NOW()`,
+      [request.user.id, encrypted],
+    );
+    return { configured: true };
+  });
+
+  fastify.delete("/subtitle-provider/subdl", async (request) => {
+    await fastify.pg.query("DELETE FROM subtitle_provider_keys WHERE user_id = $1 AND provider = 'subdl'", [request.user.id]);
+    return { configured: false };
+  });
+
+  fastify.get("/media/:id/subtitle-match", async (request, reply) => {
+    const media = await accessibleVideo(fastify, request, reply);
+    if (!media) return;
+    return {
+      type: media.subtitle_type || (media.content_kind === "video_episode" ? "tv" : "movie"),
+      seriesTitle: media.subtitle_series_title || "",
+      title: media.subtitle_series_title || (media.content_kind === "video_episode" ? media.category_name : media.title) || "",
+      year: media.subtitle_year,
+      season: media.subtitle_season,
+      episode: media.subtitle_episode,
+      absoluteEpisode: media.subtitle_absolute_episode,
+      imdbId: media.subtitle_imdb_id || "",
+      tmdbId: media.subtitle_tmdb_id,
+      originalFilename: media.original_filename || "",
+    };
+  });
+
+  fastify.put("/media/:id/subtitle-match", async (request, reply) => {
+    if (request.accessTier < 100) return reply.code(403).send({ error: "Administrator access required" });
+    const media = await accessibleVideo(fastify, request, reply);
+    if (!media) return;
+    let match;
+    try { match = normalizeSubtitleMatch(request.body); }
+    catch (error) { return reply.code(400).send({ error: error.message }); }
+    const { rows } = await fastify.pg.query(
+      `UPDATE media_assets SET subtitle_type = $2, subtitle_series_title = $3, subtitle_year = $4,
+       subtitle_season = $5, subtitle_episode = $6, subtitle_absolute_episode = $7,
+       subtitle_imdb_id = $8, subtitle_tmdb_id = $9 WHERE id = $1 RETURNING *`,
+      [media.id, match.type, match.seriesTitle, match.year, match.season, match.episode, match.absoluteEpisode, match.imdbId, match.tmdbId],
+    );
+    return rows[0];
+  });
+
+  fastify.get("/media/:id/subtitle-candidates", async (request, reply) => {
+    const media = await accessibleVideo(fastify, request, reply);
+    if (!media) return;
+    const apiKey = await getApiKey(request.user.id);
+    if (!apiKey) return reply.code(409).send({ error: "Connect your SubDL key in web Settings first", code: "SUBDL_KEY_REQUIRED" });
+    const title = String(request.query?.title || media.subtitle_series_title || (media.content_kind === "video_episode" ? media.category_name : media.title) || "").trim().slice(0, 160);
+    const explicitTitle = Boolean(request.query?.title);
+    const filename = request.query?.strategy === "filename" ? media.original_filename : explicitTitle ? "" : media.original_filename;
+    if (request.query?.strategy === "filename" && !filename) return reply.code(400).send({ error: "Original filename is not available for this video" });
+    const season = Number(request.query?.season ?? media.subtitle_season);
+    const episode = Number(request.query?.episode ?? media.subtitle_episode ?? request.query?.absoluteEpisode ?? media.subtitle_absolute_episode);
+    const languages = String(request.query?.languages || "id,en").split(",").map((value) => value.trim().toLowerCase()).filter((value) => /^[a-z]{2,3}$/.test(value)).slice(0, 4);
+    if (!languages.length) return reply.code(400).send({ error: "Choose a subtitle language" });
+    const type = request.query?.type === "tv" || request.query?.type === "movie" ? request.query.type : media.subtitle_type || (media.content_kind === "video_episode" ? "tv" : "movie");
+    const imdbId = !explicitTitle && request.query?.strategy !== "filename" ? media.subtitle_imdb_id : null;
+    const tmdbId = !explicitTitle && request.query?.strategy !== "filename" ? media.subtitle_tmdb_id : null;
+    const search = {
+      title, filename, type, imdbId, tmdbId,
+      season: Number.isInteger(season) && season > 0 ? season : undefined,
+      episode: Number.isInteger(episode) && episode > 0 ? episode : undefined,
+      languages,
+    };
+    const cacheHash = createHash("sha256").update(JSON.stringify([apiKey, search])).digest("hex");
+    const cacheKey = `subtitle:search:${request.user.id}:${media.id}:${cacheHash}`;
+    try {
+      const cached = await fastify.redis.get(cacheKey);
+      let candidates;
+      if (cached) candidates = JSON.parse(cached);
+      else {
+        const searchLimitKey = `subtitle:search:limit:${request.user.id}`;
+        const searchCount = await fastify.redis.incr(searchLimitKey);
+        if (searchCount === 1) await fastify.redis.expire(searchLimitKey, 60);
+        if (searchCount > 10) return reply.code(429).send({ error: "Wait a minute before searching again" });
+        candidates = await searchSubdl({ apiKey, ...search, fetchImpl });
+        await fastify.redis.set(cacheKey, JSON.stringify(candidates), "EX", 300);
+      }
+      const result = [];
+      for (const candidate of candidates) {
+        if (type === "tv" && Number.isInteger(season) && season > 0 && candidate.season && candidate.season !== season) continue;
+        if (type === "tv" && Number.isInteger(episode) && episode > 0 && candidate.episode && candidate.episode !== episode) continue;
+        const lookupId = randomUUID();
+        await fastify.redis.set(`subtitle:lookup:${request.user.id}:${media.id}:${lookupId}`, JSON.stringify(candidate), "EX", 600);
+        result.push({
+          lookupId, title: candidate.title, release: candidate.release,
+          language: candidate.language, season: candidate.season, episode: candidate.episode,
+          hearingImpaired: candidate.hearingImpaired, format: candidate.format,
+          match: type === "tv" && ((!candidate.episode && episode > 0) || (!candidate.season && season > 0)) ? "review" : "candidate",
+        });
+      }
+      return { items: result };
+    } catch (error) {
+      if (error instanceof SubdlError) return reply.code(error.status).send({ error: error.message });
+      request.log.warn({ err: error, mediaId: media.id }, "subtitle search failed");
+      return reply.code(502).send({ error: "Could not search subtitles" });
+    }
+  });
+
+  fastify.get("/media/:id/my-subtitles", async (request, reply) => {
+    const media = await accessibleVideo(fastify, request, reply);
+    if (!media) return;
+    const { rows } = await fastify.pg.query(
+      "SELECT * FROM user_media_subtitles WHERE user_id = $1 AND media_id = $2 ORDER BY created_at, id",
+      [request.user.id, media.id],
+    );
+    return rows.map(serializePersonal);
+  });
+
+  fastify.post("/media/:id/subtitle-candidates/import", async (request, reply) => {
+    const media = await accessibleVideo(fastify, request, reply);
+    if (!media) return;
+    const lookupId = String(request.body?.lookupId || "");
+    if (!/^[0-9a-f-]{36}$/i.test(lookupId)) return reply.code(400).send({ error: "Invalid subtitle candidate" });
+    const raw = await fastify.redis.get(`subtitle:lookup:${request.user.id}:${media.id}:${lookupId}`);
+    if (!raw) return reply.code(410).send({ error: "Subtitle search expired. Search again." });
+    const candidate = JSON.parse(raw);
+    const extension = extname(candidate.title || "").toLowerCase();
+    if (!FORMATS.has(extension)) return reply.code(400).send({ error: "Unsupported subtitle format" });
+    const lockKey = `subtitle:import:${request.user.id}:${media.id}:${candidate.providerFileId}`;
+    const lockToken = randomUUID();
+    const acquired = await fastify.redis.set(lockKey, lockToken, "EX", 120, "NX");
+    if (!acquired) return reply.code(409).send({ error: "This subtitle is already being imported" });
+    try {
+    const { rows: existing } = await fastify.pg.query(
+      "SELECT * FROM user_media_subtitles WHERE user_id = $1 AND media_id = $2 AND provider = 'subdl' AND provider_file_id = $3",
+      [request.user.id, media.id, candidate.providerFileId],
+    );
+    if (existing.length) return serializePersonal(existing[0]);
+    const apiKey = await getApiKey(request.user.id);
+    if (!apiKey) return reply.code(409).send({ error: "Connect your SubDL key in web Settings first" });
+    let bytes;
+    try {
+      bytes = await downloadSubdl({ apiKey, candidate, fetchImpl, maxBytes: MAX_BYTES });
+    } catch (error) {
+      if (error instanceof SubdlError) return reply.code(error.status).send({ error: error.message });
+      return reply.code(502).send({ error: "Could not download subtitle" });
+    }
+    const directory = join(dataDir, "subtitles", "users", String(request.user.id), String(media.id));
+    await mkdir(directory, { recursive: true });
+    const fileId = randomUUID();
+    const sourcePath = join(directory, `${fileId}${extension}`);
+    const vttPath = join(directory, `${fileId}.vtt`);
+    const relativeBase = `subtitles/users/${request.user.id}/${media.id}/${fileId}`;
+    let saved = false;
+    try {
+      await writeFile(sourcePath, bytes);
+      if (extension !== ".vtt") {
+        await execFileAsync("ffmpeg", ["-hide_banner", "-loglevel", "error", "-y", "-i", sourcePath, "-f", "webvtt", vttPath]);
+      }
+      const vtt = await readFile(vttPath, "utf8");
+      if (!vtt.trimStart().startsWith("WEBVTT") || !vtt.includes("-->")) {
+        throw new Error("Subtitle file has no valid cues");
+      }
+      const assRelative = extension === ".ass" || extension === ".ssa" ? `${relativeBase}${extension}` : null;
+      const result = await fastify.pg.query(
+        `INSERT INTO user_media_subtitles
+         (user_id, media_id, provider, provider_file_id, language, title, format, has_ass_styling, vtt_path, ass_path)
+         VALUES ($1, $2, 'subdl', $3, $4, $5, $6, $7, $8, $9)
+         ON CONFLICT (user_id, media_id, provider, provider_file_id) DO UPDATE SET title = EXCLUDED.title
+         RETURNING *`,
+        [request.user.id, media.id, candidate.providerFileId, candidate.language || "und", candidate.title, extension.slice(1), Boolean(assRelative), `${relativeBase}.vtt`, assRelative],
+      );
+      saved = true;
+      return reply.code(201).send(serializePersonal(result.rows[0]));
+    } catch (error) {
+      request.log.warn({ err: error, mediaId: media.id }, "subtitle import failed");
+      return reply.code(422).send({ error: "Could not import this subtitle" });
+    } finally {
+      if (!saved) {
+        await rm(sourcePath, { force: true }).catch(() => {});
+        if (vttPath !== sourcePath) await rm(vttPath, { force: true }).catch(() => {});
+      } else if (extension === ".srt") {
+        await rm(sourcePath, { force: true }).catch(() => {});
+      }
+    }
+    } finally {
+      await fastify.redis.eval(
+        "if redis.call('GET', KEYS[1]) == ARGV[1] then return redis.call('DEL', KEYS[1]) else return 0 end",
+        1, lockKey, lockToken,
+      ).catch(() => {});
+    }
+  });
+
+  fastify.post("/media/:id/my-subtitles/:subtitleId/promote", async (request, reply) => {
+    if (request.accessTier < 100) return reply.code(403).send({ error: "Administrator access required" });
+    const media = await accessibleVideo(fastify, request, reply);
+    if (!media) return;
+    if (!/^\d+$/.test(String(request.params.subtitleId))) return reply.code(404).send({ error: "Subtitle not found" });
+    const { rows } = await fastify.pg.query(
+      "SELECT * FROM user_media_subtitles WHERE id = $1 AND user_id = $2 AND media_id = $3",
+      [request.params.subtitleId, request.user.id, media.id],
+    );
+    const personal = rows[0];
+    if (!personal) return reply.code(404).send({ error: "Subtitle not found" });
+    const { rows: shared } = await fastify.pg.query("SELECT * FROM media_subtitles WHERE source_user_subtitle_id = $1", [personal.id]);
+    if (shared.length) return serializeSubtitle(shared[0]);
+    const base = randomUUID();
+    const directory = join(dataDir, "subtitles", String(media.id));
+    await mkdir(directory, { recursive: true });
+    const vttRelative = `subtitles/${media.id}/${base}.vtt`;
+    const assRelative = personal.ass_path ? `subtitles/${media.id}/${base}.${personal.format}` : null;
+    try {
+      await copyFile(join(dataDir, personal.vtt_path), join(dataDir, vttRelative));
+      if (assRelative) await copyFile(join(dataDir, personal.ass_path), join(dataDir, assRelative));
+      const result = await fastify.pg.query(
+        `INSERT INTO media_subtitles (media_id, stream_index, language, title, format, is_default, has_ass_styling, vtt_path, ass_path, source_user_subtitle_id, updated_at)
+         VALUES ($1, (SELECT COALESCE(MAX(stream_index), -1) + 1 FROM media_subtitles WHERE media_id = $1), $2, $3, $4, FALSE, $5, $6, $7, $8, NOW()) RETURNING *`,
+        [media.id, personal.language, personal.title, personal.format, personal.has_ass_styling, vttRelative, assRelative, personal.id],
+      );
+      return reply.code(201).send(serializeSubtitle(result.rows[0]));
+    } catch (error) {
+      await rm(join(dataDir, vttRelative), { force: true }).catch(() => {});
+      if (assRelative) await rm(join(dataDir, assRelative), { force: true }).catch(() => {});
+      request.log.warn({ err: error, mediaId: media.id }, "subtitle promotion failed");
+      return reply.code(500).send({ error: "Could not share subtitle" });
+    }
+  });
+
+  for (const format of ["vtt", "ass"]) {
+    fastify.get(`/media/:id/my-subtitles/:subtitleId/${format}`, async (request, reply) => {
+      const media = await accessibleVideo(fastify, request, reply);
+      if (!media) return;
+      if (!/^\d+$/.test(String(request.params.subtitleId))) return reply.code(404).send({ error: "Subtitle not found" });
+      const { rows } = await fastify.pg.query(
+        "SELECT * FROM user_media_subtitles WHERE id = $1 AND user_id = $2 AND media_id = $3",
+        [request.params.subtitleId, request.user.id, media.id],
+      );
+      const relative = rows[0]?.[`${format}_path`];
+      if (!relative) return reply.code(404).send({ error: "Subtitle not found" });
+      const path = join(dataDir, relative);
+      try { await stat(path); } catch { return reply.code(404).send({ error: "Subtitle file missing" }); }
+      reply.header("Content-Type", format === "vtt" ? "text/vtt; charset=utf-8" : "text/plain; charset=utf-8");
+      reply.header("Cache-Control", "private, no-store");
+      return reply.send(createReadStream(path));
+    });
+  }
+}

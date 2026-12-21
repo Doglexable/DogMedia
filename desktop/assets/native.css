@@ -303,6 +303,13 @@ select:focus-visible {
 .photo-track-list .track-main:focus-visible .track-title, .photo-track-list .media-track:hover .track-title { position: absolute; right: 0; bottom: 0; left: 0; display: block; background: var(--surface-elevated); }
 .visual-track-list .track-actions { position: absolute; top: 5px; right: 5px; padding: 0; }
 .visual-track-list .track-actions .icon-button { background: var(--surface-elevated); opacity: 1; }
+.visual-track-list > .empty-state, .visual-track-list > .empty-actions, .visual-track-list > .media-skeleton-list, .visual-track-list > .visual-skeleton-list { grid-column: 1 / -1; }
+.visual-skeleton-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 14px; }
+.photo-skeleton-list { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+.visual-skeleton-card { overflow: hidden; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface); }
+.visual-skeleton-art { width: 100%; aspect-ratio: 16 / 9; }
+.photo-skeleton-list .visual-skeleton-art { aspect-ratio: 4 / 3; }
+.visual-skeleton-title { width: 68%; height: 11px; margin: 12px; }
 .track-header { display: grid; width: 100%; grid-template-columns: minmax(0, 1fr) 70px; min-height: 36px; align-items: center; border-bottom: 1px solid var(--border); color: var(--text-tertiary); font-family: ui-monospace, monospace; font-size: 9px; letter-spacing: .08em; text-transform: uppercase; }
 .track-header-main,
 .track-main { display: grid; width: 100%; min-width: 0; grid-template-columns: 44px minmax(220px, 1.5fr) minmax(130px, 0.75fr) minmax(100px, 0.55fr) 72px; align-items: center; }
@@ -1129,7 +1136,7 @@ select:focus-visible {
 .full-photo { display: block; width: min(100%, 760px); max-height: 62vh; border-radius: var(--radius-lg); object-fit: contain; background: #000000; }
 .video-stage { position: relative; width: min(100%, 1040px); overflow: hidden; background: #000000; aspect-ratio: 16 / 9; }
 .video-surface { display: block; width: 100%; height: 100%; background: #000000; }
-.subtitle-overlay { position: absolute; right: 7%; bottom: 6%; left: 7%; color: #ffffff; font-size: 20px; font-weight: 650; line-height: 1.35; text-align: center; white-space: pre-line; text-shadow: 0 2px 4px #000000; }
+.subtitle-overlay { position: absolute; right: 7%; bottom: max(9%, 24px); left: 7%; color: #ffffff; font-size: 20px; font-weight: 650; line-height: 1.4; text-align: center; white-space: pre-line; text-shadow: 0 2px 4px #000000; pointer-events: none; }
 .full-meta { min-width: 0; text-align: center; }
 .full-meta p,
 .full-meta span { overflow: hidden; margin: 0; color: var(--text-secondary); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
@@ -1269,7 +1276,7 @@ select:focus-visible {
 .video-subtitles-overlay {
   position: absolute;
   right: 7%;
-  bottom: 96px;
+  bottom: max(9%, 24px);
   left: 7%;
   color: #ffffff;
   font-size: clamp(18px, 2.2vw, 26px);
@@ -1281,6 +1288,16 @@ select:focus-visible {
   pointer-events: none;
   z-index: 15;
 }
+.video-subtitle-frame { position: absolute; z-index: 15; pointer-events: none; }
+.video-subtitles-overlay[data-hud="true"] { bottom: max(9%, 112px); }
+.subtitle-overlay[data-position="higher"] { bottom: max(16%, 24px); }
+.video-subtitles-overlay[data-position="higher"][data-hud="true"] { bottom: max(16%, 112px); }
+.subtitle-overlay[data-size="small"] { font-size: clamp(14px, 1.6vw, 19px); }
+.subtitle-overlay[data-size="large"] { font-size: clamp(20px, 2.5vw, 30px); }
+.video-subtitles-preferences { display: flex; flex-direction: column; gap: 6px; padding: 10px 5px 2px; border-top: 1px solid rgba(255,255,255,.1); color: rgba(255,255,255,.7); font-size: 11px; font-weight: 700; }
+.video-subtitles-options { display: flex; gap: 5px; margin-bottom: 4px; }
+.video-subtitles-options button { flex: 1; border: 1px solid rgba(255,255,255,.12); border-radius: 6px; padding: 6px; background: rgba(255,255,255,.05); color: #fff; font: inherit; cursor: pointer; }
+.video-subtitles-options button.active { border-color: #e11d48; background: #e11d48; }
 
 .video-player-feedback-toast {
   position: absolute;

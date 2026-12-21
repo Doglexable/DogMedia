@@ -425,13 +425,43 @@ impl ApiClient {
     }
 
     pub async fn subtitles(&self, media_id: MediaId) -> Result<Vec<SubtitleTrack>, ApiError> {
-        self.json_endpoint(
+        let mut tracks: Vec<SubtitleTrack> = self.json_endpoint(
             &Endpoint::Subtitles(media_id),
             None::<&()>,
             None,
             NORMAL_TIMEOUT,
         )
-        .await
+        .await?;
+        #[derive(Deserialize)]
+        #[serde(rename_all = "camelCase")]
+        struct PersonalSubtitle {
+            id: String,
+            language: Option<String>,
+            title: Option<String>,
+            vtt_url: StreamPath,
+            ass_url: Option<StreamPath>,
+        }
+        let personal: Vec<PersonalSubtitle> = match self.json_endpoint(
+            &Endpoint::PersonalSubtitles(media_id),
+            None::<&()>,
+            None,
+            NORMAL_TIMEOUT,
+        ).await {
+            Ok(items) => items,
+            Err(ApiError::Http { status: 404, .. }) => Vec::new(),
+            Err(error) => return Err(error),
+        };
+        tracks.extend(personal.into_iter().filter_map(|item| {
+            let id = item.id.strip_prefix("mine:")?.parse::<i64>().ok()?;
+            Some(SubtitleTrack {
+                id: crate::domain::SubtitleId::new(-id),
+                language: item.language,
+                title: item.title,
+                vtt_url: item.vtt_url,
+                ass_url: item.ass_url,
+            })
+        }));
+        Ok(tracks)
     }
 
     pub async fn subtitle_file(&self, path: &StreamPath) -> Result<Vec<u8>, ApiError> {

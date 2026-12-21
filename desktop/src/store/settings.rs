@@ -245,6 +245,8 @@ pub struct Settings {
     pub window_maximized: bool,
     pub local_folder: Option<PathBuf>,
     pub eq: EqSettings,
+    pub subtitle_position: String,
+    pub subtitle_size: String,
 }
 
 impl Default for Settings {
@@ -265,6 +267,8 @@ impl Default for Settings {
             window_maximized: false,
             local_folder: None,
             eq: EqSettings::default(),
+            subtitle_position: "normal".to_owned(),
+            subtitle_size: "medium".to_owned(),
         }
     }
 }

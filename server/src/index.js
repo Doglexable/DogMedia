@@ -22,6 +22,7 @@ import profilePicturesRoutes from "./routes/profile-pictures.js";
 import musicShareRoutes from "./routes/music-shares.js";
 import lyricsRoutes from "./routes/lyrics.js";
 import subtitlesRoutes from "./routes/subtitles.js";
+import subtitleDiscoveryRoutes from "./routes/subtitle-discovery.js";
 import offlineRoutes from "./routes/offline.js";
 import mobileReleaseRoutes from "./routes/mobile-release.js";
 import desktopReleaseRoutes from "./routes/desktop-release.js";
@@ -158,6 +159,7 @@ await app.register(async function (instance) {
   await instance.register(likesRoutes, { prefix: "/likes" });
   await instance.register(lyricsRoutes);
   await instance.register(subtitlesRoutes);
+  await instance.register(subtitleDiscoveryRoutes);
   await instance.register(offlineRoutes, { prefix: "/offline" });
   await instance.register(mobileReleaseRoutes, { prefix: "/mobile-release" });
   await instance.register(desktopReleaseRoutes, { prefix: "/desktop-release" });

@@ -91,6 +91,46 @@ fn SubtitlesOverlayMenu(
                         }
                     }
                 }
+                div { class: "video-subtitles-preferences",
+                    span { "Posisi" }
+                    div { class: "video-subtitles-options",
+                        for (value, label) in [("normal", "Normal"), ("higher", "Lebih tinggi")] {
+                            button {
+                                r#type: "button",
+                                class: if snapshot.settings.subtitle_position == value { "active" } else { "" },
+                                onclick: move |e: MouseEvent| {
+                                    e.stop_propagation();
+                                    let (store, settings) = {
+                                        let mut state = app.write();
+                                        state.settings.subtitle_position = value.to_owned();
+                                        (state.store.clone(), state.settings.clone())
+                                    };
+                                    let _ = store.save(&settings);
+                                },
+                                "{label}"
+                            }
+                        }
+                    }
+                    span { "Ukuran" }
+                    div { class: "video-subtitles-options",
+                        for (value, label) in [("small", "Kecil"), ("medium", "Sedang"), ("large", "Besar")] {
+                            button {
+                                r#type: "button",
+                                class: if snapshot.settings.subtitle_size == value { "active" } else { "" },
+                                onclick: move |e: MouseEvent| {
+                                    e.stop_propagation();
+                                    let (store, settings) = {
+                                        let mut state = app.write();
+                                        state.settings.subtitle_size = value.to_owned();
+                                        (state.store.clone(), state.settings.clone())
+                                    };
+                                    let _ = store.save(&settings);
+                                },
+                                "{label}"
+                            }
+                        }
+                    }
+                }
             }
         }
     }
@@ -133,6 +173,20 @@ pub(crate) fn VideoPlayer(
         .map(|cue| cue.text.as_str())
         .collect::<Vec<_>>()
         .join("\n");
+    let logical_size = native_window.inner_size().to_logical::<f64>(native_window.scale_factor());
+    let stage_width = (logical_size.width - if snapshot.queue_open { 390.0 } else { 0.0 }).max(1.0);
+    let stage_height = logical_size.height.max(1.0);
+    let (frame_width, frame_height) = snapshot.video_frames.dimensions().unwrap_or((16, 9));
+    let fit = (stage_width / f64::from(frame_width)).min(stage_height / f64::from(frame_height));
+    let content_width = f64::from(frame_width) * fit;
+    let content_height = f64::from(frame_height) * fit;
+    let subtitle_frame_style = format!(
+        "left:{:.1}px;top:{:.1}px;width:{:.1}px;height:{:.1}px",
+        (stage_width - content_width) / 2.0,
+        (stage_height - content_height) / 2.0,
+        content_width,
+        content_height,
+    );
 
     let show_hud = use_signal(|| true);
     let last_activity = use_signal(std::time::Instant::now);
@@ -360,7 +414,15 @@ pub(crate) fn VideoPlayer(
                     }
                 }
                 if !active_subtitle.is_empty() {
-                    div { class: "subtitle-overlay video-subtitles-overlay", "{active_subtitle}" }
+                    div { class: "video-subtitle-frame", style: "{subtitle_frame_style}",
+                        div {
+                            class: "subtitle-overlay video-subtitles-overlay",
+                            "data-position": "{snapshot.settings.subtitle_position}",
+                            "data-size": "{snapshot.settings.subtitle_size}",
+                            "data-hud": "{*show_hud.read() || !playing || *subtitles_open.read()}",
+                            "{active_subtitle}"
+                        }
+                    }
                 }
                 if let Some((msg, icon)) = toast.read().as_ref().cloned() {
                     div { class: "video-player-feedback-toast", role: "status",

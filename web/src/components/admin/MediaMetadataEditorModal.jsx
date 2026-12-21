@@ -4,6 +4,18 @@ import { encodingStatusLabel, summarizeEncodingStatus } from "../../pages/admin-
 import { replaceMediaFilesInChunks } from "./MediaUploadWorkspace";
 import LyricsEditorModal from "./LyricsEditorModal";
 import { useModalScrollLock } from "../../utils/modal-scroll-lock";
+import { SubtitleSearchDialog } from "../global-player/subtitle-search-dialog";
+
+const matchFromMedia = (media) => ({
+  type: media?.subtitle_type || (media?.content_kind === "video_episode" ? "tv" : "movie"),
+  seriesTitle: media?.subtitle_series_title || "",
+  year: media?.subtitle_year == null ? "" : String(media.subtitle_year),
+  season: media?.subtitle_season == null ? "" : String(media.subtitle_season),
+  episode: media?.subtitle_episode == null ? "" : String(media.subtitle_episode),
+  absoluteEpisode: media?.subtitle_absolute_episode == null ? "" : String(media.subtitle_absolute_episode),
+  imdbId: media?.subtitle_imdb_id || "",
+  tmdbId: media?.subtitle_tmdb_id == null ? "" : String(media.subtitle_tmdb_id),
+});
 
 const styles = {
   overlay: {
@@ -243,6 +255,8 @@ export default function MediaMetadataEditorModal({
   const [subtitleTracks, setSubtitleTracks] = useState([]);
   const [subtitleTargetId, setSubtitleTargetId] = useState("");
   const [subtitleLanguage, setSubtitleLanguage] = useState("id");
+  const [subtitleMatch, setSubtitleMatch] = useState(() => matchFromMedia(media));
+  const [subtitleSearchOpen, setSubtitleSearchOpen] = useState(false);
   const [lyricsModalOpen, setLyricsModalOpen] = useState(false);
   const [targetLang, setTargetLang] = useState("id");
   const [translating, setTranslating] = useState(false);
@@ -268,6 +282,8 @@ export default function MediaMetadataEditorModal({
     setSubtitleTracks([]);
     setSubtitleTargetId("");
     setSubtitleLanguage("id");
+    setSubtitleMatch(matchFromMedia(media));
+    setSubtitleSearchOpen(false);
     setTargetLang("id");
     setTranslating(false);
     setTranslateNotice(null);
@@ -375,8 +391,9 @@ export default function MediaMetadataEditorModal({
       (isVideo && artwork !== null) ||
       (isAudio && lyrics !== null) ||
       (isVideo && subtitleFile !== null)
+      || (isVideo && JSON.stringify(subtitleMatch) !== JSON.stringify(matchFromMedia(media)))
     );
-  }, [artists, artwork, description, duration, file, lyrics, media, offlineAllowed, subtitleFile, title, trackOrder]);
+  }, [artists, artwork, description, duration, file, lyrics, media, offlineAllowed, subtitleFile, subtitleMatch, title, trackOrder]);
 
   if (!isOpen || !mediaData) return null;
 
@@ -464,6 +481,15 @@ export default function MediaMetadataEditorModal({
       if (!res.ok) throw new Error(await readApiError(res, "Edit failed"));
 
       let updated = await res.json();
+      if (isVideo && JSON.stringify(subtitleMatch) !== JSON.stringify(matchFromMedia(media))) {
+        const matchResponse = await api(`/api/media/${mediaData.id}/subtitle-match`, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(subtitleMatch),
+        });
+        if (!matchResponse.ok) throw new Error(await readApiError(matchResponse, "Subtitle metadata update failed"));
+        updated = await matchResponse.json();
+      }
       let replacementQueued = false;
       if (file || artwork || (isAudio && lyrics)) {
         setProgress(0);
@@ -565,6 +591,23 @@ export default function MediaMetadataEditorModal({
                     />
                     <p style={styles.helpText}>Leave blank to clear the stored track order.</p>
                   </div>}
+
+                  {isVideo && <details style={{ marginBottom: 16 }}>
+                    <summary style={{ cursor: "pointer", fontWeight: 700, fontSize: 13 }}>Subtitle match details</summary>
+                    <p style={styles.helpText}>Use these details to find the correct film or anime episode. Episode order above is only the library order.</p>
+                    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(150px,1fr))", gap: 10 }}>
+                      <label style={styles.label}>Type<select value={subtitleMatch.type} onChange={(e) => setSubtitleMatch((current) => ({ ...current, type: e.target.value }))} style={styles.input} disabled={saving}><option value="movie">Film</option><option value="tv">Series / anime</option></select></label>
+                      <label style={styles.label}>Series title<input value={subtitleMatch.seriesTitle} onChange={(e) => setSubtitleMatch((current) => ({ ...current, seriesTitle: e.target.value }))} style={styles.input} maxLength={160} disabled={saving} placeholder="Optional" /></label>
+                      <label style={styles.label}>Year<input type="number" min="1888" max="2100" value={subtitleMatch.year} onChange={(e) => setSubtitleMatch((current) => ({ ...current, year: e.target.value }))} style={styles.input} disabled={saving} placeholder="Optional" /></label>
+                      {subtitleMatch.type === "tv" && <>
+                        <label style={styles.label}>Season<input type="number" min="1" max="999" value={subtitleMatch.season} onChange={(e) => setSubtitleMatch((current) => ({ ...current, season: e.target.value }))} style={styles.input} disabled={saving} placeholder="Optional" /></label>
+                        <label style={styles.label}>Episode<input type="number" min="1" max="9999" value={subtitleMatch.episode} onChange={(e) => setSubtitleMatch((current) => ({ ...current, episode: e.target.value }))} style={styles.input} disabled={saving} placeholder="Optional" /></label>
+                        <label style={styles.label}>Absolute episode<input type="number" min="1" max="99999" value={subtitleMatch.absoluteEpisode} onChange={(e) => setSubtitleMatch((current) => ({ ...current, absoluteEpisode: e.target.value }))} style={styles.input} disabled={saving} placeholder="Optional" /></label>
+                      </>}
+                      <label style={styles.label}>IMDb ID<input value={subtitleMatch.imdbId} onChange={(e) => setSubtitleMatch((current) => ({ ...current, imdbId: e.target.value }))} style={styles.input} maxLength={16} disabled={saving} placeholder="tt1234567" /></label>
+                      <label style={styles.label}>TMDB ID<input type="number" min="1" value={subtitleMatch.tmdbId} onChange={(e) => setSubtitleMatch((current) => ({ ...current, tmdbId: e.target.value }))} style={styles.input} disabled={saving} placeholder="Optional" /></label>
+                    </div>
+                  </details>}
 
                   <div style={styles.fieldGroup}>
                     <label style={styles.label}>Description</label>
@@ -719,6 +762,8 @@ export default function MediaMetadataEditorModal({
 
                   {isVideo && <div style={styles.fieldGroup}>
                     <label style={styles.label}>Subtitle file</label>
+                    <button type="button" style={styles.button("secondary", saving)} disabled={saving} onClick={() => setSubtitleSearchOpen(true)}>Find subtitles with SubDL</button>
+                    <p style={styles.helpText}>Save subtitle match details first to use IMDb/TMDB IDs in search.</p>
                     <input
                       id="admin-edit-media-subtitle"
                       type="file"
@@ -852,6 +897,9 @@ export default function MediaMetadataEditorModal({
           setTranslateNotice({ type: "success", text: "Lirik berhasil diperbarui!" });
         }}
       />
+      {subtitleSearchOpen && <SubtitleSearchDialog media={mediaData} initialMatch={subtitleMatch} onClose={() => setSubtitleSearchOpen(false)} onImported={(track) => {
+        if (typeof track.id === "number") setSubtitleTracks((current) => current.some((item) => item.id === track.id) ? current : [...current, track]);
+      }} />}
     </div>
   );
 }

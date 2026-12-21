@@ -6,10 +6,11 @@ import { BottomSheetBackdrop, BottomSheetFlatList, BottomSheetModal } from "@gor
 import DraggableFlatList, { ScaleDecorator } from "react-native-draggable-flatlist";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Image } from "expo-image";
-import { ActivityIndicator, Pressable, Share, StyleSheet, Text, useWindowDimensions, View } from "react-native";
+import { ActivityIndicator, Modal, Pressable, ScrollView, Share, StyleSheet, Text, TextInput, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
   createPlaybackSessionSource,
+  api,
   apiJson,
   heartbeatPlaybackLease,
   mediaThumbnailUrl,
@@ -25,6 +26,9 @@ import { useOffline } from "../context/offline-context";
 import { LyricsView } from "./lyrics-view";
 import { MediaSettingsSheet } from "./media-settings-sheet";
 import { PlayerIconButton, PlayerTransportControls } from "./player-controls";
+import { parseWebVtt } from "../utils/subtitle-cues";
+import { fitVideo, mobileCueBottom } from "../utils/subtitle-layout";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 
 export function requestProtectedSource(mediaId, quality, onSource, onError) {
   let cancelled = false;
@@ -42,7 +46,7 @@ export function requestProtectedSource(mediaId, quality, onSource, onError) {
   return () => { cancelled = true; };
 }
 
-function VideoSurface({ playerState, source, shouldPlay, styles }) {
+function VideoSurface({ playerState, source, shouldPlay, styles, subtitleSelected = false, onVideoSize, videoStyle }) {
   const nativeSource = useMemo(() => ({ uri: source.uri, headers: source.headers }), [source.headers, source.uri]);
   const player = useVideoPlayer(nativeSource);
 
@@ -54,6 +58,10 @@ function VideoSurface({ playerState, source, shouldPlay, styles }) {
   });
   useEventListener(player, "sourceLoad", ({ duration }) => {
     playerState.reportVideoProgress(player.currentTime, duration);
+    if (player.videoTrack?.size) onVideoSize?.(player.videoTrack.size);
+  });
+  useEventListener(player, "videoTrackChange", ({ videoTrack }) => {
+    if (videoTrack?.size) onVideoSize?.(videoTrack.size);
   });
   useEventListener(player, "playToEnd", () => {
     playerState.reportVideoEnded();
@@ -90,10 +98,10 @@ function VideoSurface({ playerState, source, shouldPlay, styles }) {
   return (
     <VideoView
       player={player}
-      style={styles.video}
+      style={[styles.video, videoStyle]}
       nativeControls
       contentFit="contain"
-      fullscreenOptions={{ enable: true }}
+      fullscreenOptions={{ enable: !subtitleSelected }}
     />
   );
 }
@@ -455,11 +463,115 @@ export function FullPlayer({ navigation }) {
   const [queueLoading, setQueueLoading] = useState(false);
   const [queueError, setQueueError] = useState("");
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [subtitleOpen, setSubtitleOpen] = useState(false);
+  const [subtitlePrefs, setSubtitlePrefs] = useState({ position: "normal", size: "medium" });
+  const [videoSize, setVideoSize] = useState({ width: 16, height: 9 });
+  const [stageSize, setStageSize] = useState({ width: 0, height: 0 });
+  const [appFullscreen, setAppFullscreen] = useState(false);
+  useEffect(() => {
+    let active = true;
+    AsyncStorage.getItem("dogmedia.subtitle.preferences").then((raw) => {
+      if (active && raw) setSubtitlePrefs({ position: "normal", size: "medium", ...JSON.parse(raw) });
+    }).catch(() => {});
+    return () => { active = false; };
+  }, []);
+  const updateSubtitlePrefs = (patch) => {
+    setSubtitlePrefs((current) => {
+      const next = { ...current, ...patch };
+      AsyncStorage.setItem("dogmedia.subtitle.preferences", JSON.stringify(next)).catch(() => {});
+      return next;
+    });
+  };
+  const [subtitleTracks, setSubtitleTracks] = useState([]);
+  const [selectedSubtitleId, setSelectedSubtitleId] = useState(null);
+  const [subtitleCues, setSubtitleCues] = useState([]);
+  const [subtitleSearchMode, setSubtitleSearchMode] = useState(false);
+  const [subtitleSearchTitle, setSubtitleSearchTitle] = useState("");
+  const [subtitleSearchType, setSubtitleSearchType] = useState("movie");
+  const [subtitleSearchSeason, setSubtitleSearchSeason] = useState("");
+  const [subtitleSearchEpisode, setSubtitleSearchEpisode] = useState("");
+  const [subtitleSearchLanguage, setSubtitleSearchLanguage] = useState("id,en");
+  const [subtitleCandidates, setSubtitleCandidates] = useState([]);
+  const [subtitleSearchBusy, setSubtitleSearchBusy] = useState(false);
+  const [subtitleSearchError, setSubtitleSearchError] = useState("");
   const [shareBusy, setShareBusy] = useState(false);
   const [protectedSource, setProtectedSource] = useState(null);
   const [protectedSourceError, setProtectedSourceError] = useState("");
   const [protectedSourceConflict, setProtectedSourceConflict] = useState(null);
   const media = player.currentMedia;
+
+  useEffect(() => {
+    let active = true;
+    setSubtitleTracks([]);
+    setSelectedSubtitleId(null);
+    setSubtitleCues([]);
+    setSubtitleSearchMode(false);
+    setSubtitleCandidates([]);
+    setSubtitleSearchTitle(media?.title || "");
+    setSubtitleSearchType(media?.content_kind === "video_episode" ? "tv" : "movie");
+    setSubtitleSearchSeason("");
+    setSubtitleSearchEpisode("");
+    if (!media?.id || !media.mime_type?.startsWith("video/")) return () => { active = false; };
+    Promise.all([
+      apiJson(`/api/media/${media.id}/subtitles`),
+      apiJson(`/api/media/${media.id}/my-subtitles`),
+    ]).then(([shared, personal]) => {
+      if (active) setSubtitleTracks([...(Array.isArray(shared) ? shared : []), ...(Array.isArray(personal) ? personal : [])]);
+    }).catch(() => { if (active) setSubtitleTracks([]); });
+    apiJson(`/api/media/${media.id}/subtitle-match`).then((match) => {
+      if (!active) return;
+      setSubtitleSearchTitle(match.title || media.title || "");
+      setSubtitleSearchType(match.type || "movie");
+      setSubtitleSearchSeason(match.season ? String(match.season) : "");
+      setSubtitleSearchEpisode(match.episode ? String(match.episode) : match.absoluteEpisode ? String(match.absoluteEpisode) : "");
+    }).catch(() => {});
+    return () => { active = false; };
+  }, [media?.id, media?.mime_type]);
+
+  const activeSubtitleCue = subtitleCues.find((cue) => player.position >= cue.start && player.position < cue.end);
+  const videoRect = fitVideo(stageSize.width, stageSize.height, videoSize.width, videoSize.height);
+  const cueBottom = videoRect ? mobileCueBottom(videoRect.height, subtitlePrefs.position) : 0;
+
+  async function chooseSubtitle(track) {
+    setSubtitleOpen(false);
+    if (!track) { setSelectedSubtitleId(null); setSubtitleCues([]); return; }
+    try {
+      const response = await api(track.vttUrl);
+      if (!response.ok) throw new Error("Could not load subtitle file");
+      const cues = parseWebVtt(await response.text());
+      if (!cues.length) throw new Error("This subtitle has no readable cues");
+      setSelectedSubtitleId(track.id);
+      setSubtitleCues(cues);
+    } catch (error) { showAppAlert("Subtitles unavailable", error.message); }
+  }
+
+  async function searchMobileSubtitles() {
+    setSubtitleSearchBusy(true);
+    setSubtitleSearchError("");
+    setSubtitleCandidates([]);
+    try {
+      const params = new URLSearchParams({ title: subtitleSearchTitle.trim(), type: subtitleSearchType, languages: subtitleSearchLanguage.trim() });
+      if (subtitleSearchSeason) params.set("season", subtitleSearchSeason);
+      if (subtitleSearchEpisode) params.set("episode", subtitleSearchEpisode);
+      const data = await apiJson(`/api/media/${media.id}/subtitle-candidates?${params}`);
+      setSubtitleCandidates(data.items || []);
+      if (!data.items?.length) setSubtitleSearchError("No subtitles found. Try another title or language.");
+    } catch (error) { setSubtitleSearchError(error.message || "Subtitle search failed"); }
+    finally { setSubtitleSearchBusy(false); }
+  }
+
+  async function importMobileSubtitle(candidate) {
+    setSubtitleSearchBusy(true);
+    setSubtitleSearchError("");
+    try {
+      const track = await apiJson(`/api/media/${media.id}/subtitle-candidates/import`, {
+        method: "POST", body: JSON.stringify({ lookupId: candidate.lookupId }),
+      });
+      setSubtitleTracks((current) => current.some((item) => item.id === track.id) ? current : [...current, track]);
+      await chooseSubtitle(track);
+    } catch (error) { setSubtitleSearchError(error.message || "Subtitle import failed"); }
+    finally { setSubtitleSearchBusy(false); }
+  }
 
   useEffect(() => {
     if (player.controlsLocked) {
@@ -624,17 +736,20 @@ export function FullPlayer({ navigation }) {
 
   if (!isAudio) {
     return (
-      <View style={[styles.visualShell, { paddingTop: insets.top + spacing.md, paddingBottom: insets.bottom + spacing.lg }]}>
-        <View style={styles.visualHeader}>
+      <View style={[styles.visualShell, { paddingTop: appFullscreen ? insets.top : insets.top + spacing.md, paddingBottom: appFullscreen ? insets.bottom : insets.bottom + spacing.lg }]}>
+        {!appFullscreen && <View style={styles.visualHeader}>
           <PlayerIconButton
             accessibilityLabel="Close player"
             icon="chevron-down"
             onPress={closePlayer}
             style={styles.visualClose}
           />
+          {isVideo && <Pressable accessibilityRole="button" accessibilityLabel="Select subtitles" onPress={() => setSubtitleOpen(true)} style={{ padding: 10, marginLeft: "auto" }}><Ionicons name="logo-closed-captioning" size={23} color={selectedSubtitleId ? colors.primary : colors.white} /></Pressable>}
+          {isVideo && selectedSubtitleId && <Pressable accessibilityRole="button" accessibilityLabel="Expand video with subtitles" onPress={() => setAppFullscreen(true)} style={{ padding: 10 }}><Ionicons name="expand-outline" size={23} color={colors.white} /></Pressable>}
           <SettingsButton colors={colors} darkSurface disabled={player.controlsLocked} onPress={() => setSettingsOpen(true)} remainingSeconds={player.sleepTimerRemaining} styles={styles} />
-        </View>
-        <View style={styles.visualStage}>
+        </View>}
+        <View style={styles.visualStage} onLayout={(event) => setStageSize(event.nativeEvent.layout)}>
+          {appFullscreen && <Pressable accessibilityRole="button" accessibilityLabel="Exit expanded video" onPress={() => setAppFullscreen(false)} style={{ position: "absolute", top: 12, right: 12, zIndex: 20, padding: 10, backgroundColor: "rgba(0,0,0,.65)", borderRadius: 30 }}><Ionicons name="contract-outline" size={24} color={colors.white} /></Pressable>}
           {(protectedSourceConflict || protectedSourceError || player.playbackAccessError || player.playbackConflict || player.controlsLocked) && (
             <View style={styles.exclusiveSessionNotice}>
               <Text style={{ color: colors.white, textAlign: "center" }}>
@@ -659,9 +774,13 @@ export function FullPlayer({ navigation }) {
               playerState={player}
               source={protectedSource}
               shouldPlay={!player.paused && !player.controlsLocked}
+              subtitleSelected={Boolean(selectedSubtitleId)}
+              onVideoSize={setVideoSize}
+              videoStyle={{ width: videoRect?.width || "100%", height: videoRect?.height, aspectRatio: videoRect ? undefined : 16 / 9, alignSelf: "center" }}
               styles={styles}
             />
           )}
+          {isVideo && activeSubtitleCue && videoRect && <View pointerEvents="none" style={{ position: "absolute", left: videoRect.left, width: videoRect.width, height: videoRect.height, top: videoRect.top, alignItems: "center", justifyContent: "flex-end", paddingBottom: cueBottom }}><Text style={{ color: "white", backgroundColor: "rgba(0,0,0,.78)", paddingHorizontal: 10, paddingVertical: 5, textAlign: "center", fontSize: subtitlePrefs.size === "small" ? 14 : subtitlePrefs.size === "large" ? 20 : 17, lineHeight: subtitlePrefs.size === "small" ? 20 : subtitlePrefs.size === "large" ? 28 : 24, maxWidth: "86%", borderRadius: 5 }}>{activeSubtitleCue.text}</Text></View>}
           {isImage && protectedSource && <Image cachePolicy="memory-disk" contentFit="contain" source={protectedSource} style={styles.image} />}
           {isVideo && (
             <ResumePrompt
@@ -675,6 +794,40 @@ export function FullPlayer({ navigation }) {
           )}
         </View>
         <MediaSettingsSheet visible={settingsOpen} onClose={() => setSettingsOpen(false)} player={player} />
+        <Modal visible={subtitleOpen} transparent animationType="fade" onRequestClose={() => setSubtitleOpen(false)}>
+          <Pressable onPress={() => setSubtitleOpen(false)} style={{ flex: 1, justifyContent: "center", padding: 22, backgroundColor: "rgba(0,0,0,.7)" }}>
+            <Pressable onPress={(event) => event.stopPropagation()} style={{ maxHeight: "70%", padding: 20, borderRadius: 16, backgroundColor: colors.card }}>
+              <Text style={{ color: colors.text, fontSize: 18, fontWeight: "700", marginBottom: 12 }}>{subtitleSearchMode ? "Find subtitles" : "Subtitles"}</Text>
+              <ScrollView>
+              {subtitleSearchMode ? <>
+                <TextInput accessibilityLabel="Subtitle title" placeholder="Film or series title" placeholderTextColor={colors.muted} value={subtitleSearchTitle} onChangeText={setSubtitleSearchTitle} style={{ color: colors.text, borderColor: colors.cardBorder, borderWidth: 1, borderRadius: 8, padding: 10, marginBottom: 8 }} />
+                <View style={{ flexDirection: "row", gap: 8 }}>
+                  <Pressable onPress={() => setSubtitleSearchType("movie")} style={{ padding: 9 }}><Text style={{ color: subtitleSearchType === "movie" ? colors.primary : colors.text }}>Film</Text></Pressable>
+                  <Pressable onPress={() => setSubtitleSearchType("tv")} style={{ padding: 9 }}><Text style={{ color: subtitleSearchType === "tv" ? colors.primary : colors.text }}>Series / anime</Text></Pressable>
+                </View>
+                <TextInput accessibilityLabel="Subtitle languages" placeholder="Languages: id,en" placeholderTextColor={colors.muted} value={subtitleSearchLanguage} onChangeText={setSubtitleSearchLanguage} style={{ color: colors.text, borderColor: colors.cardBorder, borderWidth: 1, borderRadius: 8, padding: 10, marginBottom: 8 }} />
+                {subtitleSearchType === "tv" && <View style={{ flexDirection: "row", gap: 8 }}>
+                  <TextInput accessibilityLabel="Season" keyboardType="numeric" placeholder="Season" placeholderTextColor={colors.muted} value={subtitleSearchSeason} onChangeText={setSubtitleSearchSeason} style={{ flex: 1, color: colors.text, borderColor: colors.cardBorder, borderWidth: 1, borderRadius: 8, padding: 10 }} />
+                  <TextInput accessibilityLabel="Episode" keyboardType="numeric" placeholder="Episode" placeholderTextColor={colors.muted} value={subtitleSearchEpisode} onChangeText={setSubtitleSearchEpisode} style={{ flex: 1, color: colors.text, borderColor: colors.cardBorder, borderWidth: 1, borderRadius: 8, padding: 10 }} />
+                </View>}
+                <Pressable disabled={subtitleSearchBusy || !subtitleSearchTitle.trim()} onPress={searchMobileSubtitles} style={{ padding: 12, marginTop: 10, borderRadius: 8, backgroundColor: colors.primary }}><Text style={{ color: colors.white, textAlign: "center", fontWeight: "700" }}>{subtitleSearchBusy ? "Please wait…" : "Search SubDL"}</Text></Pressable>
+                {subtitleSearchError && <Text style={{ color: colors.danger, marginTop: 8 }}>{subtitleSearchError}</Text>}
+                {subtitleCandidates.map((candidate) => <Pressable key={candidate.lookupId} disabled={subtitleSearchBusy} onPress={() => importMobileSubtitle(candidate)} style={{ paddingVertical: 12, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.cardBorder }}><Text style={{ color: colors.text, fontWeight: "700" }}>{candidate.title}</Text><Text style={{ color: colors.muted }}>{candidate.language?.toUpperCase()} · {candidate.format?.toUpperCase()}{candidate.episode ? ` · E${candidate.episode}` : ""}{candidate.match === "review" ? " · Check episode" : ""}</Text></Pressable>)}
+                <Pressable onPress={() => setSubtitleSearchMode(false)} style={{ paddingVertical: 14 }}><Text style={{ color: colors.text }}>Back to subtitle tracks</Text></Pressable>
+              </> : <>
+                <Pressable onPress={() => chooseSubtitle(null)} style={{ paddingVertical: 12 }}><Text style={{ color: colors.text }}>Off</Text></Pressable>
+                {subtitleTracks.map((track) => <Pressable key={String(track.id)} onPress={() => chooseSubtitle(track)} style={{ paddingVertical: 12, borderTopWidth: StyleSheet.hairlineWidth, borderColor: colors.cardBorder }}><Text numberOfLines={2} style={{ color: track.id === selectedSubtitleId ? colors.primary : colors.text }}>{track.language?.toUpperCase() || "UND"} · {track.title || "Subtitle"}</Text></Pressable>)}
+                {!subtitleTracks.length && <Text style={{ color: colors.muted }}>No subtitles available.</Text>}
+                <Text style={{ color: colors.muted, marginTop: 16, marginBottom: 6 }}>Posisi</Text>
+                <View style={{ flexDirection: "row", gap: 8 }}>{[["normal", "Normal"], ["higher", "Lebih tinggi"]].map(([value, label]) => <Pressable key={value} onPress={() => updateSubtitlePrefs({ position: value })} style={{ padding: 9, borderRadius: 8, backgroundColor: subtitlePrefs.position === value ? colors.primary : colors.cardBorder }}><Text style={{ color: colors.white }}>{label}</Text></Pressable>)}</View>
+                <Text style={{ color: colors.muted, marginTop: 14, marginBottom: 6 }}>Ukuran</Text>
+                <View style={{ flexDirection: "row", gap: 8 }}>{[["small", "Kecil"], ["medium", "Sedang"], ["large", "Besar"]].map(([value, label]) => <Pressable key={value} onPress={() => updateSubtitlePrefs({ size: value })} style={{ padding: 9, borderRadius: 8, backgroundColor: subtitlePrefs.size === value ? colors.primary : colors.cardBorder }}><Text style={{ color: colors.white }}>{label}</Text></Pressable>)}</View>
+                <Pressable onPress={() => setSubtitleSearchMode(true)} style={{ paddingVertical: 14 }}><Text style={{ color: colors.primary, fontWeight: "700" }}>Find subtitles with SubDL</Text></Pressable>
+              </>}
+              </ScrollView>
+            </Pressable>
+          </Pressable>
+        </Modal>
       </View>
     );
   }
@@ -1435,7 +1588,6 @@ const makeStyles = (colors, resolvedMode, shadow, isShort) => {
   },
   video: {
     width: "100%",
-    aspectRatio: 16 / 9,
   },
   image: {
     width: "100%",

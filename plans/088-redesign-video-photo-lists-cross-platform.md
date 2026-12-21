@@ -7,7 +7,16 @@ Status: Sebagian berjalan (20 Desember 2026). Layout katalog telah diimplementas
 - Web: filter Video memakai kartu thumbnail 16:9 dengan durasi dan judul; filter Foto memakai grid thumbnail 4:3. Daftar musik/campuran tetap berupa baris. Virtualizer menghitung jumlah baris berdasarkan jumlah kolom dan lebar kontainer. Kartu video yang dilaporkan belum siap oleh server tidak dapat diputar. Koreksi visual: aturan grid baris lama sempat menyisakan kolom kosong di kanan thumbnail; kartu visual kini memakai lebar penuh. Label folder generik seperti “Film” dan garis rose di bawah gambar dihapus.
 - Android: browse memiliki tombol siklus jenis media di kepala daftar, bukan deretan pill baru di bawah pencarian. Video dan foto memakai grid `FlatList` dengan dua kolom pada telepon dan tiga pada layar lebar; pencarian, folder, dan cursor mengirim filter jenis ke server. Video yang belum siap tidak dapat diketuk untuk diputar.
 - Desktop: filter Video dan Photo memakai grid dengan artwork dari cache aplikasi; satu halaman visual dibatasi 24 item agar permintaan gambar tidak sebesar daftar trek 100 item. Model media membaca status playback dan mencegah pemutaran video yang belum siap.
-- Verifikasi otomatis: `npm run test:web` (403 lulus), `npm run test:mobile` (180 lulus), lint web/mobile, build web, serta `cargo test --manifest-path desktop/Cargo.toml` (127 lulus). Pemeriksaan GUI Android/desktop dan ukuran layar web yang tercantum di kriteria penerimaan belum dilakukan.
+- Verifikasi otomatis awal: `npm run test:web` (403 lulus), `npm run test:mobile` (180 lulus), lint web/mobile, build web, serta `cargo test --manifest-path desktop/Cargo.toml` (127 lulus). Hasil pemeriksaan lanjutan dicatat di bawah.
+
+## Lanjutan verifikasi (20 Desember 2026)
+
+- Filter Video/Foto kini langsung menampilkan grid tanpa panel Featured di atasnya pada web dan desktop. Loading memakai skeleton yang mengikuti bentuk kartu visual, dan empty state desktop membentang selebar grid.
+- Tombol menu pada kartu Android memakai target sentuh 44×44 px; kartu web pada perangkat sentuh juga membesarkan target menu menjadi 44×44 px.
+- Pengukuran virtualizer web direset ketika jenis media, jumlah kolom, atau lebar kontainer berubah. Hitungan galeri foto diuji pada lebar konten 350, 728, dan 1240 px; hasilnya 2, 4, dan 7 kolom. Kartu video masing-masing 1, 2, dan 4 kolom.
+- Chromium headless dengan fixture yang memakai CSS asli memastikan pada lebar 1280 px kartu video 298 px dan thumbnail 296 px (selisih 2 px adalah border), serta pada konten selebar 350 px kartu 350 px dan thumbnail 348 px. Ini memverifikasi perbaikan kolom kosong di kanan thumbnail, tetapi bukan screenshot aplikasi terautentikasi.
+- Gate ulang: `npm run test:web` 405 lulus, `npm run test:mobile` 180 lulus, `npm run lint` lulus, `npm run build --workspace=web` lulus, `cargo test --manifest-path desktop/Cargo.toml` 127 lulus.
+- Pemeriksaan GUI Android dan desktop dengan media nyata masih tertunda: `adb devices` tidak menampilkan perangkat dan layanan aplikasi lokal pada port 8030/5173 tidak berjalan saat pemeriksaan. Status tetap **Sebagian berjalan** sampai kartu, viewer, fokus, scroll, dan fallback gambar diperiksa di runtime.
 
 ## Tujuan dan cakupan
 
@@ -27,7 +36,7 @@ API browse sudah menerima filter `video` dan `photo` serta cursor. Metadata yang
 
 | Acuan | Pola yang diambil | Penyesuaian untuk Dogmedia |
 | --- | --- | --- |
-| [YouTube: thumbnail dan judul](https://support.google.com/youtube/answer/12340300?hl=en) | Gambar dan judul adalah informasi pertama untuk memilih video. | Kartu video 16:9, judul maksimum dua baris, folder satu baris, durasi di sudut gambar. Tidak meniru branding YouTube. |
+| [YouTube: thumbnail dan judul](https://support.google.com/youtube/answer/12340300?hl=en) | Gambar dan judul adalah informasi pertama untuk memilih video. | Kartu video 16:9, judul maksimum dua baris, durasi di sudut gambar. Tidak meniru branding YouTube. |
 | [Netflix: browse per jenis konten](https://help.netflix.com/en/node/47765) | Pintasan dan kelompok konten membantu menyaring katalog. | Filter Video/Photo yang ada menjadi penentu layout; hasil pencarian dan folder tetap terhubung dengan filter. Tidak membuat baris rekomendasi personal tanpa data. |
 | [Google Photos: jelajah grid dan pembukaan foto](https://support.google.com/photos/answer/6220402?co=GENIE.Platform%3DAndroid&hl=en), [pilih banyak foto](https://support.google.com/photos/answer/14169846?hl=en-AU-u-fw-mon-mu-celsius) | Foto mengisi galeri rapat, lalu dibuka untuk dilihat lebih besar. | Grid foto tanpa metadata permanen di setiap ubin; judul/folder muncul saat hover, fokus, atau di viewer. Seleksi massal ditunda sampai aksi massal Dogmedia ditentukan. |
 

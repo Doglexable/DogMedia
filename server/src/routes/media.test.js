@@ -852,6 +852,7 @@ describe("media mutations in accessible categories", () => {
           return { rows: row?.category_id === 7 ? [row] : [] };
         }
         if (sql === "SELECT 1 FROM media_assets WHERE id = $1") return { rowCount: Number(media.has(params[0])) };
+        if (sql === "SELECT DISTINCT user_id FROM user_media_subtitles WHERE media_id = $1") return { rows: [] };
         if (sql.includes("DELETE FROM media_assets m USING accessible_categories ac")) {
           if (params[1] === "4") {
             media.set("4", { ...media.get("4"), category_id: 9 });

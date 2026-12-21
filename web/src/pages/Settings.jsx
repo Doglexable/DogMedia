@@ -12,6 +12,7 @@ import { APP_VERSION_LABEL } from "../version";
 import { ProfileSettingsSection } from "../components/profile-modal";
 import { AppSettingsSection } from "../components/settings-modal";
 import { StreamTokenManager } from "../components/stream-token-manager";
+import { SubtitleProviderSettings } from "../components/subtitle-provider-settings";
 import { ConfirmationDialog } from "../components/confirmation-dialog";
 import "./settings.css";
 
@@ -19,6 +20,7 @@ const SECTIONS = {
   profile: { label: "Profile", icon: faCircleUser, group: "account", description: "Manage your account details and avatar." },
   security: { label: "Security", icon: faLock, group: "account", description: "Change your account password." },
   "bot-tokens": { label: "Bot Tokens", icon: faKey, group: "integrations", description: "Manage read-only stream access for your Discord bot and other integrations." },
+  subtitles: { label: "Subtitles", icon: faKey, group: "integrations", description: "Connect your own subtitle provider key for films and anime." },
   preferences: { label: "Preferences", icon: faGear, group: "app", description: "Choose how Dogmedia behaves on this web browser." },
   equalizer: { label: "Audio EQ", icon: faSliders, group: "app", description: "Shape audio playback and save your equalizer to your account." },
 };
@@ -109,6 +111,7 @@ export default function Settings() {
           <div className="settings-page-nav-group settings-page-nav-group--single">
             <span className="settings-page-nav-heading">Integrations</span>
             <Link to="/settings/bot-tokens" aria-current={section === "bot-tokens" ? "page" : undefined} className={`settings-page-nav-link${section === "bot-tokens" ? " settings-page-nav-link--active" : ""}`}><FontAwesomeIcon icon={SECTIONS["bot-tokens"].icon} /><span>{SECTIONS["bot-tokens"].label}</span></Link>
+            <Link to="/settings/subtitles" aria-current={section === "subtitles" ? "page" : undefined} className={`settings-page-nav-link${section === "subtitles" ? " settings-page-nav-link--active" : ""}`}><FontAwesomeIcon icon={SECTIONS.subtitles.icon} /><span>{SECTIONS.subtitles.label}</span></Link>
           </div>
           <div className="settings-page-nav-group">
             <span className="settings-page-nav-heading">App</span>
@@ -122,6 +125,7 @@ export default function Settings() {
             <ProfileSettingsSection section={accountSection} onDirtyChange={setProfileDirty} access={access} />
           </section>
           {section === "bot-tokens" && <section className="settings-page-section" aria-label="Bot stream tokens"><StreamTokenManager active /></section>}
+          {section === "subtitles" && <section className="settings-page-section" aria-label="Subtitle provider"><SubtitleProviderSettings /></section>}
           <section hidden={active.group !== "app"} className="settings-page-section" aria-label="App settings">
             <AppSettingsSection section={appSection} onDirtyChange={setEqDirty} access={access} />
           </section>

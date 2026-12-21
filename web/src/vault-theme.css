@@ -508,6 +508,13 @@ textarea {
 .media-visual-card .media-track-actions { position: absolute; top: 7px; right: 7px; padding: 0; }
 .media-visual-card .media-track-more { background: var(--surface-solid); color: var(--text); opacity: 1; transform: none; }
 .media-visual-card:focus-within { outline: 2px solid var(--primary); outline-offset: 2px; }
+@media (hover: none) { .media-visual-card .media-track-more { width: 44px; height: 44px; } }
+.media-visual-skeleton-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 16px; }
+.media-visual-skeleton-grid--photo { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+.media-visual-skeleton-card { overflow: hidden; border: 1px solid var(--card-border); border-radius: 12px; background: var(--card-bg); }
+.media-visual-skeleton-thumb { aspect-ratio: 16 / 9; }
+.media-visual-skeleton-grid--photo .media-visual-skeleton-thumb { aspect-ratio: 4 / 3; }
+.media-visual-skeleton-title { width: 70%; height: 14px; margin: 14px 12px; border-radius: 4px; }
 @media (max-width: 640px) { .media-visual-row { gap: 10px; } .media-visual-virtual-row { padding-bottom: 10px; } }
 
 .library-browse-section {
@@ -1728,6 +1735,34 @@ textarea {
   border-radius: 8px;
   border: 1px solid rgba(255, 255, 255, 0.06);
 }
+.video-subtitles-mode-toggle--three { grid-template-columns: repeat(3, 1fr); }
+
+.video-player-cue {
+  position: absolute;
+  z-index: 12;
+  pointer-events: none;
+  color: #fff;
+  text-align: center;
+}
+.video-player-cue > span {
+  position: absolute;
+  left: 7%;
+  right: 7%;
+  margin: 0 auto;
+  width: fit-content;
+  max-width: 86%;
+  padding: 3px 9px;
+  border-radius: 5px;
+  background: rgba(0, 0, 0, .78);
+  font-size: clamp(15px, 2vw, 23px);
+  line-height: 1.4;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  text-shadow: 0 1px 3px #000;
+  transition: bottom .18s ease;
+}
+.video-player-cue--small > span { font-size: clamp(13px, 1.6vw, 19px); }
+.video-player-cue--large > span { font-size: clamp(18px, 2.4vw, 28px); }
 
 .video-subtitles-mode-btn {
   padding: 6px 8px;

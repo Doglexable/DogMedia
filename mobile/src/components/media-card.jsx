@@ -377,8 +377,8 @@ const makeStyles = (colors, shadow) =>
       backgroundColor: alpha(colors.black, 0.8), color: colors.white, fontSize: 10, fontWeight: "800",
     },
     visualMore: {
-      position: "absolute", top: 6, right: 6,
-      width: 32, height: 32, borderRadius: 16,
+      position: "absolute", top: 4, right: 4,
+      width: 44, height: 44, borderRadius: 22,
       backgroundColor: alpha(colors.black, 0.7),
       alignItems: "center", justifyContent: "center",
     },

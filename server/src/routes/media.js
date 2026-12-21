@@ -357,8 +357,8 @@ async function persistMediaUpload({ fastify, request, reply, fields, lyrics = nu
   const providedTrackOrder = parseTrackOrder(fields.track_order);
 
   const { rows } = await fastify.pg.query(
-    "INSERT INTO media_assets (category_id, title, description, file_path, duration, mime_type, artists, track_order) VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING *",
-    [fields.category_id, fields.title, fields.description || "", "", durationObj, null, providedArtists, providedTrackOrder]
+    "INSERT INTO media_assets (category_id, title, description, file_path, duration, mime_type, artists, track_order, original_filename) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING *",
+    [fields.category_id, fields.title, fields.description || "", "", durationObj, null, providedArtists, providedTrackOrder, String(mainFileUpload.filename || "").slice(0, 512)]
   );
 
   const mediaId = rows[0].id;
@@ -507,13 +507,14 @@ export async function replaceMediaFiles({
          duration = CASE WHEN $7 THEN $3 ELSE COALESCE($3, duration) END,
          artists = $4,
          content_kind = $5,
+         original_filename = CASE WHEN $7 THEN $9 ELSE original_filename END,
          source_version = source_version + CASE WHEN $7 THEN 1 ELSE 0 END,
          thumbnail_path = $8,
          playback_status = CASE WHEN $7 AND $2 LIKE 'video/%' THEN 'preparing' WHEN $7 THEN 'ready' ELSE playback_status END,
          playback_error = CASE WHEN $7 THEN NULL ELSE playback_error END
      WHERE id = $6
      RETURNING *`,
-    [nextFilePath, nextMimeType, nextDuration, normalizeOptionalText(nextArtists), normalizeContentKind(existing.content_kind, nextMimeType), mediaId, Boolean(mainFileUpload), nextThumbnailPath]
+    [nextFilePath, nextMimeType, nextDuration, normalizeOptionalText(nextArtists), normalizeContentKind(existing.content_kind, nextMimeType), mediaId, Boolean(mainFileUpload), nextThumbnailPath, String(mainFileUpload?.filename || "").slice(0, 512)]
   );
 
   if (mainFileUpload) {
@@ -1335,6 +1336,7 @@ export default async function (fastify, options = {}) {
         ? reply.code(403).send({ error: "Access denied" })
         : reply.code(404).send({ error: "Not found" });
     }
+
     return rows[0];
   });
 
@@ -1378,6 +1380,8 @@ export default async function (fastify, options = {}) {
         : reply.code(404).send({ error: "Not found" });
     }
 
+    const personalOwners = await fastify.pg.query("SELECT DISTINCT user_id FROM user_media_subtitles WHERE media_id = $1", [id]);
+
     const { rowCount } = await fastify.pg.query(
       `${ACCESSIBLE_CATEGORY_TREE_SQL}
        DELETE FROM media_assets m USING accessible_categories ac
@@ -1399,6 +1403,9 @@ export default async function (fastify, options = {}) {
 
     await rm(join(dataDir, String(rows[0].category_id), String(id)), { recursive: true, force: true }).catch(() => {});
     await rm(join(dataDir, "subtitles", String(id)), { recursive: true, force: true }).catch(() => {});
+    for (const owner of personalOwners.rows) {
+      await rm(join(dataDir, "subtitles", "users", String(owner.user_id), String(id)), { recursive: true, force: true }).catch(() => {});
+    }
     return reply.code(204).send();
   });
 

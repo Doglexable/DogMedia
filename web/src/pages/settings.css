@@ -40,6 +40,16 @@
 .settings-page-footer button { display: inline-flex; align-items: center; gap: 8px; min-height: 34px; padding: 5px 10px; border: 1px solid var(--card-border); border-radius: 8px; background: var(--bg); color: var(--text); font: inherit; font-weight: 650; cursor: pointer; }
 .settings-page-footer button:hover { border-color: var(--primary); }
 .settings-page-footer button:disabled { opacity: .6; cursor: wait; }
+.subtitle-provider-settings { display: grid; justify-items: start; gap: 12px; max-width: 650px; }
+.subtitle-provider-settings h3 { margin: 0; font-size: 16px; }
+.subtitle-provider-settings p { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.6; }
+.subtitle-provider-settings a { color: var(--primary); }
+.subtitle-provider-settings form { display: grid; gap: 10px; width: min(100%, 440px); }
+.subtitle-provider-settings label { font-size: 12px; font-weight: 700; }
+.subtitle-provider-settings input { width: 100%; min-height: 40px; padding: 8px 11px; border: 1px solid var(--card-border); border-radius: 8px; background: var(--bg); color: var(--text); }
+.subtitle-provider-settings button { min-height: 38px; padding: 8px 13px; border: 1px solid var(--card-border); border-radius: 8px; background: var(--bg); color: var(--text); cursor: pointer; }
+.subtitle-provider-settings form button { justify-self: start; border-color: var(--primary); background: var(--primary); color: white; }
+.subtitle-provider-settings button:disabled { opacity: .5; cursor: default; }
 
 @media (max-width: 760px) {
   .settings-page { padding: 20px 16px 100px; }

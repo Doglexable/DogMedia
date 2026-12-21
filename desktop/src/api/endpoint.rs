@@ -72,6 +72,7 @@ pub enum Endpoint {
     UnlikeCategory(CategoryId),
     Lyrics(MediaId),
     Subtitles(MediaId),
+    PersonalSubtitles(MediaId),
 }
 
 impl Endpoint {
@@ -161,6 +162,7 @@ impl Endpoint {
             }
             Self::Lyrics(id) => format!("api/media/{id}/lyrics"),
             Self::Subtitles(id) => format!("api/media/{id}/subtitles"),
+            Self::PersonalSubtitles(id) => format!("api/media/{id}/my-subtitles"),
         }
     }
 }

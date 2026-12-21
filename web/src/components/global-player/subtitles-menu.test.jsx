@@ -17,11 +17,11 @@ describe("formatLanguageLabel", () => {
 });
 
 describe("SubtitlesMenu", () => {
-  it("returns null when no subtitles are present", () => {
+  it("keeps the trigger available so users can find subtitles when none are present", () => {
     const markup = renderToStaticMarkup(
       <SubtitlesMenu subtitles={[]} selectedSubtitleId={null} />
     );
-    expect(markup).toBe("");
+    expect(markup).toContain("Subtitles &amp; Captions");
   });
 
   it("renders trigger button when subtitles are available", () => {

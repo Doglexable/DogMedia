@@ -59,6 +59,7 @@ pub struct PlaybackEngine {
     headers: Arc<Mutex<Option<ProtectedHeaders>>>,
     frame: Arc<Mutex<Option<VideoFrame>>>,
     recycle: Arc<Mutex<Vec<Vec<u8>>>>,
+    dimensions: Arc<Mutex<Option<(u32, u32)>>>,
     redraw: Arc<Mutex<Option<RedrawCallback>>>,
     pending_seek: Arc<Mutex<Option<f64>>>,
     current_rate: Mutex<f64>,
@@ -69,6 +70,7 @@ pub struct PlaybackEngine {
 pub struct VideoFrameReceiver {
     frame: Arc<Mutex<Option<VideoFrame>>>,
     recycle: Arc<Mutex<Vec<Vec<u8>>>>,
+    dimensions: Arc<Mutex<Option<(u32, u32)>>>,
 }
 
 impl VideoFrameReceiver {
@@ -79,6 +81,13 @@ impl VideoFrameReceiver {
         if let Ok(mut recycle) = self.recycle.lock() {
             recycle.clear();
         }
+        if let Ok(mut dimensions) = self.dimensions.lock() {
+            *dimensions = None;
+        }
+    }
+
+    pub fn dimensions(&self) -> Option<(u32, u32)> {
+        self.dimensions.lock().ok().and_then(|dimensions| *dimensions)
     }
 
     pub fn take_frame(&self) -> Option<VideoFrame> {
@@ -149,6 +158,8 @@ impl PlaybackEngine {
         let frame_target = Arc::clone(&frame);
         let recycle = Arc::clone(&receiver.recycle);
         let recycle_target = Arc::clone(&recycle);
+        let dimensions = Arc::clone(&receiver.dimensions);
+        let dimensions_target = Arc::clone(&dimensions);
         let redraw = Arc::new(Mutex::new(None::<RedrawCallback>));
         let redraw_target = Arc::clone(&redraw);
         let pending_seek = Arc::new(Mutex::new(None::<f64>));
@@ -176,6 +187,9 @@ impl PlaybackEngine {
             let height = info.height();
             if width == 0 || height == 0 {
                 return Some(gst::FlowReturn::Ok.to_value());
+            }
+            if let Ok(mut size) = dimensions_target.lock() {
+                *size = Some((width, height));
             }
 
             let (format, total_bytes) = match info.format() {
@@ -381,6 +395,7 @@ impl PlaybackEngine {
             headers,
             frame,
             recycle,
+            dimensions,
             redraw,
             pending_seek,
             current_rate: Mutex::new(1.0),
@@ -475,6 +490,9 @@ impl PlaybackEngine {
         }
         if let Ok(mut recycle) = self.recycle.lock() {
             recycle.clear();
+        }
+        if let Ok(mut dimensions) = self.dimensions.lock() {
+            *dimensions = None;
         }
     }
 
@@ -679,6 +697,7 @@ impl PlaybackEngine {
         VideoFrameReceiver {
             frame: Arc::clone(&self.frame),
             recycle: Arc::clone(&self.recycle),
+            dimensions: Arc::clone(&self.dimensions),
         }
     }
 

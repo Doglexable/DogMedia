@@ -1,0 +1,101 @@
+import Fastify from "fastify";
+import { describe, expect, it, vi } from "vitest";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { encryptSubtitleCredential, getSubtitleCredentialKey } from "../subtitle-credentials.js";
+import subtitleDiscoveryRoutes from "./subtitle-discovery.js";
+
+function buildApp(query, tier = 0) {
+  const app = Fastify();
+  app.decorate("pg", { query });
+  app.decorate("redis", { get: vi.fn(), incr: vi.fn(async () => 1), expire: vi.fn(), set: vi.fn(async () => "OK"), eval: vi.fn(async () => 1) });
+  app.addHook("onRequest", async (request) => { request.user = { id: 42 }; request.accessTier = tier; });
+  return app.register(subtitleDiscoveryRoutes, { prefix: "/api" });
+}
+
+describe("personal subtitle access", () => {
+  it("returns 404 for a video outside the account's allowed folders", async () => {
+    const query = vi.fn(async () => ({ rows: [] }));
+    const app = await buildApp(query);
+    for (const url of ["/api/media/9/my-subtitles", "/api/media/9/subtitle-candidates", "/api/media/9/my-subtitles/4/vtt"]) {
+      expect((await app.inject({ method: "GET", url })).statusCode).toBe(404);
+    }
+    expect(query).toHaveBeenCalledWith(expect.stringContaining("accessible_categories"), [0, 9]);
+    await app.close();
+  });
+
+  it("only lists the current account's imported tracks", async () => {
+    const query = vi.fn(async (sql) => sql.includes("SELECT m.id, m.title")
+      ? { rows: [{ id: 9, mime_type: "video/mp4", title: "Film" }] }
+      : { rows: [{ id: 7, user_id: 42, media_id: 9, language: "id", format: "srt", title: "Film.srt", has_ass_styling: false }] });
+    const app = await buildApp(query);
+    const response = await app.inject({ method: "GET", url: "/api/media/9/my-subtitles" });
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toMatchObject([{ id: "mine:7", vttUrl: "/api/media/9/my-subtitles/7/vtt" }]);
+    expect(query).toHaveBeenCalledWith(expect.stringContaining("user_id = $1 AND media_id = $2"), [42, 9]);
+    await app.close();
+  });
+
+  it("lets admins correct episode metadata and rejects malformed IDs", async () => {
+    const query = vi.fn(async (sql) => sql.includes("SELECT m.id, m.title")
+      ? { rows: [{ id: 9, mime_type: "video/mp4", content_kind: "video_episode", title: "E3", category_name: "Show" }] }
+      : { rows: [{ id: 9, subtitle_season: 1, subtitle_episode: 3 }] });
+    const regular = await buildApp(query);
+    expect((await regular.inject({ method: "PUT", url: "/api/media/9/subtitle-match", payload: { type: "tv" } })).statusCode).toBe(403);
+    await regular.close();
+    const admin = await buildApp(query, 100);
+    const invalid = await admin.inject({ method: "PUT", url: "/api/media/9/subtitle-match", payload: { type: "tv", imdbId: "oops" } });
+    expect(invalid.statusCode).toBe(400);
+    const response = await admin.inject({ method: "PUT", url: "/api/media/9/subtitle-match", payload: { type: "tv", seriesTitle: "Show", season: 1, episode: 3 } });
+    expect(response.statusCode).toBe(200);
+    expect(query).toHaveBeenCalledWith(expect.stringContaining("UPDATE media_assets SET subtitle_type"), [9, "tv", "Show", null, 1, 3, null, null, null]);
+    await admin.close();
+  });
+
+  it("imports one VTT subtitle and reuses it without another provider download", async () => {
+    const dataDir = await mkdtemp(join(tmpdir(), "pfs-subtitle-import-"));
+    const key = await getSubtitleCredentialKey(dataDir);
+    const encrypted = encryptSubtitleCredential("test-provider-key", key);
+    const cache = new Map();
+    let saved = null;
+    const query = vi.fn(async (sql) => {
+      if (sql.includes("SELECT m.id, m.title")) return { rows: [{ id: 9, title: "Film", mime_type: "video/mp4", content_kind: "film" }] };
+      if (sql.includes("SELECT encrypted_key")) return { rows: [{ encrypted_key: encrypted }] };
+      if (sql.includes("SELECT * FROM user_media_subtitles WHERE user_id")) return { rows: saved ? [saved] : [] };
+      if (sql.includes("INSERT INTO user_media_subtitles")) {
+        saved = { id: 17, user_id: 42, media_id: 9, language: "id", title: "Film.vtt", format: "vtt", has_ass_styling: false, vtt_path: "subtitles/users/42/9/a.vtt" };
+        return { rows: [saved] };
+      }
+      throw new Error(`Unexpected query: ${sql}`);
+    });
+    const fetchImpl = vi.fn(async (url) => String(url).includes("/search")
+      ? new Response(JSON.stringify({ subtitles: [{ n_id: "a", name: "Film.vtt", lang: "id" }] }))
+      : new Response("WEBVTT\n\n00:00:01.000 --> 00:00:02.000\nHello\n"));
+    const app = Fastify();
+    app.decorate("pg", { query });
+    app.decorate("redis", {
+      get: async (name) => cache.get(name),
+      set: async (name, value) => { cache.set(name, value); return "OK"; },
+      eval: async () => 1,
+      incr: async () => 1,
+      expire: async () => 1,
+    });
+    app.addHook("onRequest", async (request) => { request.user = { id: 42 }; request.accessTier = 0; });
+    await app.register(subtitleDiscoveryRoutes, { prefix: "/api", dataDir, fetchImpl });
+    try {
+      const search = await app.inject({ method: "GET", url: "/api/media/9/subtitle-candidates?title=Film" });
+      expect(search.statusCode).toBe(200);
+      const lookupId = search.json().items[0].lookupId;
+      const first = await app.inject({ method: "POST", url: "/api/media/9/subtitle-candidates/import", payload: { lookupId } });
+      expect(first.statusCode).toBe(201);
+      expect(first.json().id).toBe("mine:17");
+      const second = await app.inject({ method: "POST", url: "/api/media/9/subtitle-candidates/import", payload: { lookupId } });
+      expect(second.statusCode).toBe(200);
+      expect(fetchImpl).toHaveBeenCalledTimes(2);
+    } finally {
+      await app.close();
+      await rm(dataDir, { recursive: true, force: true });
+    }
+  });
+});

@@ -77,7 +77,20 @@ function Featured({ colors, item, onPlay, styles }) {
   );
 }
 
-function BrowseSkeleton({ count = 6, styles }) {
+function BrowseSkeleton({ count = 6, styles, mediaType = "all", columns = 1, width = 0 }) {
+  if (mediaType === "video" || mediaType === "photo") {
+    const cardWidth = (width - spacing.lg * 2 - spacing.sm * (columns - 1)) / columns;
+    return (
+      <View style={styles.skeletonVisualGrid}>
+        {Array.from({ length: count }, (_, index) => (
+          <View key={`skeleton-${index}`} style={[styles.skeletonVisualCard, { width: cardWidth }]}>
+            <View style={[styles.skeletonVisualImage, { aspectRatio: mediaType === "video" ? 16 / 9 : 1 }]} />
+            {mediaType === "video" && <View style={styles.skeletonVisualTitle} />}
+          </View>
+        ))}
+      </View>
+    );
+  }
   return (
     <View style={styles.skeletonContainer}>
       {Array.from({ length: count }, (_, index) => (
@@ -478,7 +491,7 @@ export function DashboardScreen({ navigation }) {
         }
         ListEmptyComponent={
           mediaLoading ? (
-            <BrowseSkeleton count={6} styles={styles} />
+            <BrowseSkeleton count={6} styles={styles} mediaType={mediaType} columns={gridColumns} width={windowWidth} />
           ) : debouncedSearch ? (
             <View style={styles.emptyContainer}>
               <Ionicons color={colors.subtle} name="search-outline" size={44} />
@@ -754,6 +767,20 @@ const makeStyles = (colors, shadow, isCompact) =>
     skeletonContainer: {
       gap: spacing.sm,
       paddingTop: spacing.xs,
+    },
+    skeletonVisualGrid: {
+      flexDirection: "row", flexWrap: "wrap", gap: spacing.sm,
+    },
+    skeletonVisualCard: {
+      overflow: "hidden", borderRadius: radii.md,
+      backgroundColor: colors.card, borderWidth: 1, borderColor: colors.cardBorder,
+    },
+    skeletonVisualImage: {
+      backgroundColor: colors.surfaceSoft,
+    },
+    skeletonVisualTitle: {
+      width: "68%", height: 12, margin: spacing.sm,
+      borderRadius: radii.sm, backgroundColor: colors.surfaceSoft,
     },
     skeletonRow: {
       flexDirection: "row",

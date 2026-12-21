@@ -6,7 +6,9 @@ Status **Selesai (tercatat)** berasal dari indeks historis pada commit `8b7054e`
 
 ## Pekerjaan yang belum tuntas
 
-- [088 — redesign katalog video dan foto lintas aplikasi](088-redesign-video-photo-lists-cross-platform.md): layout web, Android, dan desktop diimplementasikan; pemeriksaan GUI manual tertunda.
+- [089 — pencarian subtitle gratis film dan anime](089-free-film-anime-subtitle-discovery.md): pencarian dan metadata web/server/Android diimplementasikan; adapter SubDL teruji langsung, alur akun dan GUI klien tertunda.
+- [090 — posisi dan gaya subtitle pemutar video](090-redesign-subtitle-safe-area.md): diimplementasikan di web, Android, dan desktop; uji GUI nyata lintas perangkat tertunda.
+- [088 — redesign katalog video dan foto lintas aplikasi](088-redesign-video-photo-lists-cross-platform.md): layout dan skeleton web, Android, serta desktop diimplementasikan; hitungan grid dan CSS web diverifikasi, GUI runtime Android/desktop tertunda.
 - [083 — kualitas stream dan encode ulang audio](083-stream-quality-availability-and-preference.md): kode dan tes selesai; penerimaan manual browser masih tertunda. [084 — scroll modal web](084-lock-background-scroll-for-web-modals.md): kode dan tes selesai; penerimaan manual browser masih tertunda. [086 — kesiapan playback film/anime setelah upload](086-publish-video-after-playable-encoding.md): alur upload baru diimplementasikan dan diuji dengan dua sampel; playback browser, backfill media lama, dan replacement atomik tertunda. [087 — halaman Settings web](087-move-web-profile-and-settings-modals-to-settings-page.md): selesai; tes, build, dan pemeriksaan browser lokal lulus.
 - [002 — persistensi sesi desktop](002-persist-auth-session.md): kode dan tes sudah ada; penerimaan login–restart–logout pada GUI desktop masih perlu diuji manual. [081 — pengaturan media desktop](081-desktop-media-settings-dialog.md): gate otomatis lulus; interaksi GUI native belum diuji manual.
 - [064 — verifikasi APK](064-verify-android-release-artifacts.md) tertahan pada penetapan sertifikat rilis tepercaya.
@@ -106,6 +108,8 @@ Status **Selesai (tercatat)** berasal dari indeks historis pada commit `8b7054e`
 | 086 | [Tampilkan film dan anime setelah rendition pertama siap diputar](086-publish-video-after-playable-encoding.md) | Alur upload baru diimplementasikan; penerimaan browser dan replacement atomik tertunda |
 | 087 | [Pindahkan Profile dan Settings web ke halaman Settings](087-move-web-profile-and-settings-modals-to-settings-page.md) | Selesai |
 | 088 | [Redesign katalog video dan foto di web, Android, dan desktop](088-redesign-video-photo-lists-cross-platform.md) | Sebagian berjalan; uji GUI manual tertunda |
+| 089 | [Cari subtitle gratis untuk film dan episode anime](089-free-film-anime-subtitle-discovery.md) | Jalur pertama dan metadata diimplementasikan; adapter SubDL teruji, GUI tertunda |
+| 090 | [Posisi dan gaya subtitle pemutar video](090-redesign-subtitle-safe-area.md) | Diimplementasikan; uji GUI manual tertunda |
 
 ## Memperbarui indeks
 

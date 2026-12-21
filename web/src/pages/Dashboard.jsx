@@ -34,7 +34,22 @@ import {
 import { runViewTransition } from "../utils/view-transitions";
 import { createNowPlayingSocket } from "../components/dashboard/now-playing-socket";
 
-function MediaGridSkeleton({ count = 8 }) {
+function MediaGridSkeleton({ count = 8, mediaType = "all" }) {
+  if (mediaType === "video" || mediaType === "photo") {
+    return (
+      <section className="library-browse-section" role="status" aria-label={`Loading ${mediaType}`} aria-busy="true">
+        <div className="library-section-header"><h2>{mediaType === "video" ? "Videos" : "Photos"}</h2></div>
+        <div className={`media-visual-skeleton-grid media-visual-skeleton-grid--${mediaType}`}>
+          {Array.from({ length: count }, (_, index) => (
+            <div key={index} className="media-visual-skeleton-card" aria-hidden="true">
+              <div className="media-visual-skeleton-thumb skeleton-shimmer" />
+              {mediaType === "video" && <div className="media-visual-skeleton-title skeleton-shimmer" />}
+            </div>
+          ))}
+        </div>
+      </section>
+    );
+  }
   return (
     <section className="library-browse-section" role="status" aria-label="Loading media" aria-busy="true">
       <div className="library-section-header"><h2>Browse</h2></div>
@@ -828,10 +843,10 @@ export default function Dashboard() {
         {favoriteShareOpen && <FavoriteShareDialog onClose={() => setFavoriteShareOpen(false)} />}
 
         {mediaLoading ? (
-          !normalizedSearch ? (
+          isAllMedia ? (
             <DashboardHomeSkeleton showQuickAccess={isAllMedia && allRealRecentIds.length > 0} />
           ) : (
-            <MediaGridSkeleton />
+            <MediaGridSkeleton mediaType={mediaType} />
           )
         ) : visibleMedia.length > 0 ? (
           <div className="library-home">
@@ -873,7 +888,7 @@ export default function Dashboard() {
               </section>
             )}
 
-            {!normalizedSearch && (
+            {!normalizedSearch && mediaType === "all" && (
               <div className="vault-reveal">
                 <FeaturedPanel
                   item={featuredMedia}

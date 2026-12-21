@@ -41,6 +41,9 @@ export function SubtitlesMenu({
   subtitleMode = "ass", // 'ass' | 'vtt'
   onSelectSubtitle,
   onSelectMode,
+  onSearch,
+  subtitlePrefs = { position: "normal", size: "medium" },
+  onSubtitlePrefsChange,
 }) {
   const [open, setOpen] = useState(false);
   const menuRef = useRef(null);
@@ -62,10 +65,6 @@ export function SubtitlesMenu({
       document.removeEventListener("mousedown", handleClickOutside);
     };
   }, [open]);
-
-  if (!Array.isArray(subtitles) || subtitles.length === 0) {
-    return null;
-  }
 
   const selectedTrack = subtitles.find((s) => s.id === selectedSubtitleId);
   const isActive = Boolean(selectedSubtitleId);
@@ -165,6 +164,10 @@ export function SubtitlesMenu({
             })}
           </div>
 
+          <button type="button" className="video-subtitles-item" onClick={() => { setOpen(false); onSearch?.(); }}>
+            <span>Find subtitles with SubDL</span>
+          </button>
+
           {/* Mode Switch for ASS subtitles */}
           {selectedTrack?.hasAssStyling && (
             <div className="video-subtitles-mode-section">
@@ -178,7 +181,7 @@ export function SubtitlesMenu({
                   className={`video-subtitles-mode-btn ${subtitleMode === "ass" ? "video-subtitles-mode-btn--active" : ""}`}
                   onClick={() => onSelectMode?.("ass")}
                 >
-                  Full ASS Styling
+                  Posisi asli (ASS)
                 </button>
                 <button
                   type="button"
@@ -191,11 +194,22 @@ export function SubtitlesMenu({
 
               <p className="video-subtitles-mode-hint">
                 {subtitleMode === "ass"
-                  ? "Menampilkan font, warna, efek, dan posisi dialog kustom anime di layar."
-                  : "Menampilkan teks standar web browser tanpa efek kustom."}
+                  ? "Mempertahankan gaya dan posisi asli subtitle anime."
+                  : "Menampilkan teks dengan posisi dan ukuran pilihanmu."}
               </p>
             </div>
           )}
+          <div className="video-subtitles-mode-section">
+            <div className="video-subtitles-mode-header">Posisi</div>
+            <div className="video-subtitles-mode-toggle">
+              {[["normal", "Normal"], ["higher", "Lebih tinggi"]].map(([value, label]) => <button key={value} type="button" className={`video-subtitles-mode-btn ${subtitlePrefs.position === value ? "video-subtitles-mode-btn--active" : ""}`} onClick={() => onSubtitlePrefsChange?.({ position: value })}>{label}</button>)}
+            </div>
+            <div className="video-subtitles-mode-header mt-2">Ukuran</div>
+            <div className="video-subtitles-mode-toggle video-subtitles-mode-toggle--three">
+              {[["small", "Kecil"], ["medium", "Sedang"], ["large", "Besar"]].map(([value, label]) => <button key={value} type="button" className={`video-subtitles-mode-btn ${subtitlePrefs.size === value ? "video-subtitles-mode-btn--active" : ""}`} onClick={() => onSubtitlePrefsChange?.({ size: value })}>{label}</button>)}
+            </div>
+            {selectedTrack?.hasAssStyling && subtitleMode === "ass" && <p className="video-subtitles-mode-hint">Gaya asli ASS mengatur posisi dan ukuran sendiri.</p>}
+          </div>
         </div>
       )}
     </div>

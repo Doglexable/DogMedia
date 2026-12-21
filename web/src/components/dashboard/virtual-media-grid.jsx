@@ -4,6 +4,7 @@ import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faClock } from "@fortawesome/free-solid-svg-icons/faClock";
 import { AnimatedList, AnimatedListItem } from "./animated-list";
 import MediaCard from "./media-card";
+import { getMediaGridLayout } from "./media-grid-layout";
 
 const DESKTOP_ROW_HEIGHT = 56;
 const MOBILE_ROW_HEIGHT = 60;
@@ -55,15 +56,14 @@ export const VirtualMediaGrid = memo(function VirtualMediaGrid({
       clearTimeout(t1);
       clearTimeout(t2);
     };
-  }, []);
+  }, [mediaType]);
 
   const isMobile = width > 0 ? width <= 640 : (typeof window !== "undefined" && window.innerWidth <= 640);
   const visual = mediaType === "video" || mediaType === "photo";
-  const columns = visual ? Math.max(1, Math.floor((width + 16) / (mediaType === "video" ? 290 : 190))) : 1;
+  const { columns, gap, estimatedRowHeight: visualRowHeight } = getMediaGridLayout(width, mediaType);
   const rowCount = Math.ceil(items.length / columns);
-  const cardWidth = visual ? Math.max(0, (width - (columns - 1) * 16) / columns) : 0;
   const estimatedRowHeight = visual
-    ? mediaType === "video" ? cardWidth * 9 / 16 + 86 : cardWidth * 3 / 4 + 16
+    ? visualRowHeight
     : isMobile ? MOBILE_ROW_HEIGHT : DESKTOP_ROW_HEIGHT;
 
   const virtualizer = useWindowVirtualizer({
@@ -72,6 +72,10 @@ export const VirtualMediaGrid = memo(function VirtualMediaGrid({
     overscan: 4,
     scrollMargin,
   });
+
+  useEffect(() => {
+    virtualizer.measure();
+  }, [columns, mediaType, virtualizer, width]);
 
   const rows = virtualizer.getVirtualItems();
 
@@ -140,9 +144,10 @@ export const VirtualMediaGrid = memo(function VirtualMediaGrid({
                 transform: `translateY(${virtualRow.start - scrollMargin}px)`,
                 width: "100%",
                 willChange: "transform",
+                ...(visual ? { paddingBottom: gap } : {}),
               }}
             >
-              {visual ? <div className="media-visual-row" style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}>
+              {visual ? <div className="media-visual-row" style={{ gap, gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}>
                 {rowItems.map((item, itemIndex) => <MediaCard
                   key={item.id}
                   index={virtualRow.index * columns + itemIndex + 1}

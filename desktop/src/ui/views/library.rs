@@ -47,6 +47,22 @@ fn BrowseArtwork(app: Signal<NativeApp>, media: Media) -> Element {
 }
 
 #[component]
+fn VisualListSkeleton(photo: bool) -> Element {
+    rsx! {
+        div { class: if photo { "visual-skeleton-list photo-skeleton-list" } else { "visual-skeleton-list" }, role: "status", "aria-label": "Loading media",
+            for index in 0..6 {
+                div { key: "{index}", class: "visual-skeleton-card", "aria-hidden": "true",
+                    div { class: "skeleton visual-skeleton-art" }
+                    if !photo {
+                        div { class: "skeleton visual-skeleton-title" }
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[component]
 pub(crate) fn Library(app: Signal<NativeApp>, engine: Signal<Option<PlaybackEngine>>) -> Element {
     let mut context_menu = use_signal(|| None::<MediaId>);
     let mut list_page = use_signal(|| (false, 0u64, 0usize));
@@ -180,7 +196,7 @@ pub(crate) fn Library(app: Signal<NativeApp>, engine: Signal<Option<PlaybackEngi
                     }
                 }
             }
-            if snapshot.search.trim().is_empty() {
+            if snapshot.search.trim().is_empty() && snapshot.media_filter == MediaFilter::All {
                 if let Some(media) = featured {
                     Featured { app, engine, media }
                 }
@@ -209,7 +225,11 @@ pub(crate) fn Library(app: Signal<NativeApp>, engine: Signal<Option<PlaybackEngi
                     }
                     }
                     if snapshot.library.loading && snapshot.library.items.is_empty() {
-                        MediaListSkeleton { rows: 7 }
+                        if visual {
+                            VisualListSkeleton { photo: snapshot.media_filter == MediaFilter::Photo }
+                        } else {
+                            MediaListSkeleton { rows: 7 }
+                        }
                     } else if snapshot.library.items.is_empty() {
                         match &snapshot.library.access {
                             AccessView::FirstRun => {
