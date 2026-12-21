@@ -33,7 +33,7 @@ impl fmt::Display for Quality {
             Self::Low => "Low",
             Self::Med => "Medium",
             Self::High => "High",
-            Self::Ori => "Very High",
+            Self::Ori => "Original",
         })
     }
 }

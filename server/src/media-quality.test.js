@@ -59,6 +59,12 @@ describe("encoding decisions", () => {
     expect(shouldCreateVariant("video", source, ENCODING_PRESETS.video.high)).toBe(false);
   });
 
+  it("creates HIGH for an exact 1080p source even below the bitrate ceiling", () => {
+    const source = { width: 1920, height: 1080, bitrate: 2_000_000 };
+    expect(shouldCreateVariant("video", source, ENCODING_PRESETS.video.med)).toBe(true);
+    expect(shouldCreateVariant("video", source, ENCODING_PRESETS.video.high)).toBe(true);
+  });
+
   it.each([
     [{ width: 639, height: 400 }, false],
     [{ width: 640, height: 640 }, false],

@@ -246,7 +246,7 @@ pub(crate) fn SessionTakeoverButton(
 
 pub(crate) fn quality_badge(quality: Quality) -> &'static str {
     match quality {
-        Quality::Ori => "VH",
+        Quality::Ori => "ORI",
         Quality::High => "HD",
         Quality::Med => "MED",
         Quality::Low => "LOW",
@@ -256,14 +256,14 @@ pub(crate) fn quality_badge(quality: Quality) -> &'static str {
 pub(crate) fn quality_description(quality: Quality, is_video: bool) -> &'static str {
     if is_video {
         match quality {
-            Quality::Ori => "Very high source",
-            Quality::High => "1080p • Highest",
+            Quality::Ori => "Source file",
+            Quality::High => "1080p • Encoded",
             Quality::Med => "720p • Balanced",
             Quality::Low => "480p • Data saver",
         }
     } else {
         match quality {
-            Quality::Ori => "Very high source",
+            Quality::Ori => "Source file",
             Quality::High => "256 kbps • High",
             Quality::Med => "160 kbps • Standard",
             Quality::Low => "96 kbps • Efficient",

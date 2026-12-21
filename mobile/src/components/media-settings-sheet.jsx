@@ -8,7 +8,7 @@ const TABS = [
   { id: "timer", label: "Sleep Timer" },
 ];
 const QUALITY_OPTIONS = [
-  { value: "ori", label: "Very High", detail: "Original file" },
+  { value: "ori", label: "Original", detail: "Source file" },
   { value: "high", label: "High", detail: "High quality" },
   { value: "med", label: "Medium", detail: "Balanced" },
   { value: "low", label: "Low", detail: "Save data" },

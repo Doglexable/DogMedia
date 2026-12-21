@@ -2,6 +2,7 @@ import pg from "pg";
 import Redis from "ioredis";
 import { hostname } from "os";
 import { runEncodingWorker } from "./encoding-worker.js";
+import { backfillSkippedHighVideos } from "./encoding-backfill.js";
 import { runMusicReelWorker } from "./music-reel-worker.js";
 import { runMediaFinalizationWorker } from "./media-finalization-worker.js";
 import { runUploadCompletionWorker } from "./upload-completion-worker.js";
@@ -40,6 +41,11 @@ const reelWorker = {
   }),
 };
 workers.push(reelWorker);
+const highBackfill = backfillSkippedHighVideos({
+  dataDir, log: console, pg: pool, redis: workers[0].redis,
+}).then((queued) => {
+  if (queued) console.info(`Queued HIGH renditions for ${queued} existing 1080p videos`);
+}).catch((error) => console.error("Skipped HIGH video backfill failed", error));
 const finalizationRedis = new Redis(process.env.REDIS_URL || "redis://localhost:6379");
 workers.push({
   redis: finalizationRedis,
@@ -81,4 +87,4 @@ async function shutdown() {
 
 process.on("SIGTERM", shutdown);
 process.on("SIGINT", shutdown);
-await Promise.all(workers.map(({ promise }) => promise));
+await Promise.all([highBackfill, ...workers.map(({ promise }) => promise)]);

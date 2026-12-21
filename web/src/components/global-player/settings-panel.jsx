@@ -11,7 +11,7 @@ import { visibleMediaQualities } from "../../media-quality";
 
 const PLAYBACK_RATES = [0.5, 0.75, 1, 1.25, 1.5, 2];
 const QUALITY_OPTIONS = [
-  { value: "ori", label: "Very High", badge: "VH" },
+  { value: "ori", label: "Original", badge: "ORI" },
   { value: "high", label: "High",     badge: "HD"  },
   { value: "med",  label: "Medium",   badge: "MED" },
   { value: "low",  label: "Low",      badge: "LOW" },

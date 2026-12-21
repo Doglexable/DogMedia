@@ -111,7 +111,7 @@ describe("QualityControl", () => {
     expect(markup).toContain("480p");
     expect(markup).toContain("720p");
     expect(markup).not.toContain("1080p");
-    expect(markup).not.toContain("Very High");
+    expect(markup).not.toContain("Original");
   });
 
   it("renders with popover closed by default and shows all options", () => {
@@ -128,7 +128,7 @@ describe("QualityControl", () => {
     expect(markup).toContain('aria-haspopup="listbox"');
     expect(markup).toContain("player-quality-control");
     expect(markup).not.toContain("player-quality-control--open");
-    expect(markup).toContain("Very High");
+    expect(markup).toContain("Original");
     expect(markup).toContain("High");
     expect(markup).toContain("Medium");
     expect(markup).toContain("Low");
@@ -162,7 +162,7 @@ describe("QualityControl", () => {
 
     const videoMedia = { mime_type: "video/mp4" };
     expect(getQualityBitrateLabel("high", videoMedia)).toContain("1080p");
-    expect(getQualityBitrateLabel("ori", videoMedia)).toBe("Very High");
+    expect(getQualityBitrateLabel("ori", videoMedia)).toBe("Source file");
 
     const audioMedia = { mime_type: "audio/mp3" };
     expect(getQualityBitrateLabel("high", audioMedia)).toBe("256 kbps");
