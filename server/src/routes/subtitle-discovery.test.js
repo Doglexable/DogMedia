@@ -1,16 +1,16 @@
 import Fastify from "fastify";
 import { describe, expect, it, vi } from "vitest";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import subtitleDiscoveryRoutes from "./subtitle-discovery.js";
 
-function buildApp(query, tier = 0, apiKey = "test-provider-key") {
+function buildApp(query, tier = 0, apiKey = "test-provider-key", dataDir) {
   const app = Fastify();
   app.decorate("pg", { query });
   app.decorate("redis", { get: vi.fn(), incr: vi.fn(async () => 1), expire: vi.fn(), set: vi.fn(async () => "OK"), eval: vi.fn(async () => 1) });
   app.addHook("onRequest", async (request) => { request.user = { id: 42 }; request.accessTier = tier; });
-  return app.register(subtitleDiscoveryRoutes, { prefix: "/api", apiKey });
+  return app.register(subtitleDiscoveryRoutes, { prefix: "/api", apiKey, dataDir });
 }
 
 describe("personal subtitle access", () => {
@@ -68,6 +68,7 @@ describe("personal subtitle access", () => {
     let saved = null;
     const query = vi.fn(async (sql) => {
       if (sql.includes("SELECT m.id, m.title")) return { rows: [{ id: 9, title: "Film", mime_type: "video/mp4", content_kind: "film" }] };
+      if (sql.includes("SELECT language FROM media_subtitles")) return { rows: saved ? [{ language: saved.language }] : [] };
       if (sql.includes("SELECT * FROM user_media_subtitles WHERE user_id")) return { rows: saved ? [saved] : [] };
       if (sql.includes("INSERT INTO user_media_subtitles")) {
         saved = { id: 17, user_id: 42, media_id: 9, language: "id", title: "Film.vtt", format: "vtt", has_ass_styling: false, vtt_path: "subtitles/users/42/9/a.vtt" };
@@ -97,8 +98,55 @@ describe("personal subtitle access", () => {
       expect(first.statusCode).toBe(201);
       expect(first.json().id).toBe("mine:17");
       const second = await app.inject({ method: "POST", url: "/api/media/9/subtitle-candidates/import", payload: { lookupId } });
-      expect(second.statusCode).toBe(200);
+      expect(second.statusCode).toBe(409);
+      expect(second.json().code).toBe("SUBTITLE_LANGUAGE_EXISTS");
       expect(fetchImpl).toHaveBeenCalledTimes(2);
+    } finally {
+      await app.close();
+      await rm(dataDir, { recursive: true, force: true });
+    }
+  });
+
+  it("does not let a regular user import a language already supplied by a shared track", async () => {
+    const candidate = { providerFileId: "sample", title: "Film.vtt", language: "id" };
+    const query = vi.fn(async (sql) => sql.includes("SELECT m.id, m.title")
+      ? { rows: [{ id: 9, mime_type: "video/mp4", title: "Film" }] }
+      : { rows: [{ language: "ind" }] });
+    const app = await buildApp(query);
+    app.redis.get.mockResolvedValue(JSON.stringify(candidate));
+    const response = await app.inject({ method: "POST", url: "/api/media/9/subtitle-candidates/import", payload: { lookupId: "00000000-0000-0000-0000-000000000001" } });
+    expect(response.statusCode).toBe(409);
+    expect(response.json().code).toBe("SUBTITLE_LANGUAGE_EXISTS");
+    await app.close();
+  });
+
+  it("lets an admin replace a shared track of the same language without changing its ID", async () => {
+    const dataDir = await mkdtemp(join(tmpdir(), "pfs-subtitle-replace-"));
+    const personal = { id: 17, user_id: 42, media_id: 9, language: "id", title: "New.vtt", format: "vtt", has_ass_styling: false, vtt_path: "subtitles/users/42/9/new.vtt", ass_path: null };
+    const target = { id: 5, media_id: 9, stream_index: 0, language: "ind", title: "Old.vtt", vtt_path: "subtitles/9/old.vtt", ass_path: null };
+    await mkdir(join(dataDir, "subtitles/users/42/9"), { recursive: true });
+    await mkdir(join(dataDir, "subtitles/9"), { recursive: true });
+    await writeFile(join(dataDir, personal.vtt_path), "WEBVTT\n\n00:00:01.000 --> 00:00:02.000\nNew\n");
+    await writeFile(join(dataDir, target.vtt_path), "OLD");
+    const query = vi.fn(async (sql) => {
+      if (sql.includes("SELECT m.id, m.title")) return { rows: [{ id: 9, mime_type: "video/mp4", title: "Film" }] };
+      if (sql.includes("SELECT * FROM user_media_subtitles WHERE id")) return { rows: [personal] };
+      if (sql.includes("SELECT * FROM media_subtitles WHERE id")) return { rows: [target] };
+      if (sql.includes("SELECT * FROM media_subtitles WHERE source_user_subtitle_id")) return { rows: [] };
+      if (sql.includes("UPDATE media_subtitles SET language")) return { rows: [{ ...target, language: "id", title: personal.title, vtt_path: "subtitles/9/new.vtt" }] };
+      throw new Error(`Unexpected query: ${sql}`);
+    });
+    const app = await buildApp(query, 100, "test-provider-key", dataDir);
+    try {
+      target.language = "en";
+      const mismatch = await app.inject({ method: "POST", url: "/api/media/9/my-subtitles/17/promote", payload: { replaceId: 5 } });
+      expect(mismatch.statusCode).toBe(400);
+      target.language = "ind";
+      const response = await app.inject({ method: "POST", url: "/api/media/9/my-subtitles/17/promote", payload: { replaceId: 5 } });
+      expect(response.statusCode).toBe(200);
+      expect(response.json()).toMatchObject({ id: 5, language: "id", title: "New.vtt" });
+      expect(query).toHaveBeenCalledWith(expect.stringContaining("UPDATE media_subtitles SET language"), expect.arrayContaining([5, 9, "id", "New.vtt"]));
+      expect(await readFile(join(dataDir, "subtitles/9/old.vtt")).catch(() => null)).toBeNull();
     } finally {
       await app.close();
       await rm(dataDir, { recursive: true, force: true });

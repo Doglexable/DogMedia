@@ -1104,8 +1104,19 @@
   margin-top: 10px;
 }
 
+.admin-edit-subtitle-panel { padding: 16px; border: 1px solid var(--card-border); border-radius: 12px; background: var(--bg); }
+.admin-edit-subtitle-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.admin-edit-subtitle-heading strong { color: var(--text); font-size: 14px; }
+.admin-edit-subtitle-heading p, .admin-edit-subtitle-hint { margin: 4px 0 0; color: var(--muted); font-size: 12px; line-height: 1.5; }
+.admin-edit-subtitle-tracks { display: flex; flex-wrap: wrap; gap: 6px; margin: 14px 0 10px; }
+.admin-edit-subtitle-tracks span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 5px 9px; border: 1px solid var(--card-border); border-radius: 8px; color: var(--muted); font-size: 11px; }
+.admin-edit-subtitle-tracks b { color: var(--text); }
+.admin-edit-subtitle-field-label { display: block; margin: 17px 0 7px; color: var(--text); font-size: 12px; font-weight: 700; }
+.admin-edit-subtitle-options label { display: grid; gap: 6px; color: var(--muted); font-size: 12px; font-weight: 700; }
+
 @media (max-width: 520px) {
   .admin-edit-subtitle-options { grid-template-columns: minmax(0, 1fr); }
+  .admin-edit-subtitle-heading { flex-direction: column; }
   .admin-edit-artwork-row {
     grid-template-columns: 56px minmax(0, 1fr);
   }

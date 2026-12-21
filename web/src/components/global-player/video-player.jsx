@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faArrowRotateLeft } from "@fortawesome/free-solid-svg-icons/faArrowRotateLeft";
 import { faArrowRotateRight } from "@fortawesome/free-solid-svg-icons/faArrowRotateRight";
@@ -26,6 +26,7 @@ import { SubtitlesMenu, formatLanguageLabel } from "./subtitles-menu";
 import { containedVideoRect, subtitleBottomInset } from "./subtitle-layout";
 import { SubtitleSearchDialog } from "./subtitle-search-dialog";
 import { AssSubtitleController } from "./ass-subtitle-manager";
+import { renderSubtitleCue } from "./subtitle-cue-content";
 import { mediaViewTransitionName } from "../../utils/view-transitions";
 
 function getVolumeIcon(volume, muted) {
@@ -161,7 +162,7 @@ export function VideoPlayer({
     catch { return { position: "normal", size: "medium" }; }
   });
   const [subtitleRect, setSubtitleRect] = useState(null);
-  const [activeCue, setActiveCue] = useState("");
+  const [activeCues, setActiveCues] = useState([]);
   const [subtitleSearchOpen, setSubtitleSearchOpen] = useState(false);
 
   const mediaDuration = duration || currentMedia?.duration || 0;
@@ -270,11 +271,11 @@ export function VideoPlayer({
 
   useEffect(() => {
     const video = mediaRef.current;
-    if (!video || !selectedTrack || (subtitleMode === "ass" && selectedTrack.hasAssStyling)) { setActiveCue(""); return; }
+    if (!video || !selectedTrack || (subtitleMode === "ass" && selectedTrack.hasAssStyling)) { setActiveCues([]); return; }
     const track = video.textTracks?.[0];
-    if (!track) return;
+    if (!track) { setActiveCues([]); return; }
     track.mode = "hidden";
-    const update = () => setActiveCue(Array.from(track.activeCues || []).map((cue) => cue.text || "").join("\n"));
+    const update = () => setActiveCues(Array.from(track.activeCues || []));
     track.addEventListener("cuechange", update);
     video.addEventListener("seeked", update);
     update();
@@ -728,9 +729,13 @@ export function VideoPlayer({
           )}
         </video>
 
-        {activeCue && subtitleRect && (
+        {activeCues.length > 0 && subtitleRect && (
           <div className={`video-player-cue video-player-cue--${subtitlePrefs.size}`} style={{ left: subtitleRect.left, top: subtitleRect.top, width: subtitleRect.width, height: subtitleRect.height }} aria-live="off">
-            <span style={{ bottom: subtitleBottomInset(subtitleRect.height, showHud, subtitlePrefs.position === "higher") }}>{activeCue}</span>
+            <span style={{ bottom: subtitleBottomInset(subtitleRect.height, showHud, subtitlePrefs.position === "higher") }}>
+              {activeCues.map((cue, index) => <Fragment key={`${cue.id || index}-${index}`}>
+                {index > 0 && <br />}{renderSubtitleCue(cue)}
+              </Fragment>)}
+            </span>
           </div>
         )}
 
@@ -1049,7 +1054,7 @@ export function VideoPlayer({
         media={currentMedia}
         onClose={() => setSubtitleSearchOpen(false)}
         onImported={(track) => {
-          setSubtitles((current) => current.some((item) => item.id === track.id) ? current : [...current, track]);
+          setSubtitles((current) => [...current.filter((item) => item.id !== track.id), track]);
           setSelectedSubtitleId(track.id);
         }}
       />}

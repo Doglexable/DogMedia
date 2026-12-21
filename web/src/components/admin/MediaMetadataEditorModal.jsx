@@ -5,6 +5,8 @@ import { replaceMediaFilesInChunks } from "./MediaUploadWorkspace";
 import LyricsEditorModal from "./LyricsEditorModal";
 import { useModalScrollLock } from "../../utils/modal-scroll-lock";
 import { SubtitleSearchDialog } from "../global-player/subtitle-search-dialog";
+import { formatLanguageLabel } from "../global-player/subtitles-menu";
+import { normalizeSubtitleLanguage } from "../../utils/subtitle-language";
 
 const matchFromMedia = (media) => ({
   type: media?.subtitle_type || (media?.content_kind === "video_episode" ? "tv" : "movie"),
@@ -760,10 +762,16 @@ export default function MediaMetadataEditorModal({
                     <p style={styles.helpText}>Use Whisper JSON. Existing lyrics stay unchanged unless you choose a new file.</p>
                   </div>}
 
-                  {isVideo && <div style={styles.fieldGroup}>
-                    <label style={styles.label}>Subtitle file</label>
-                    <button type="button" style={styles.button("secondary", saving)} disabled={saving} onClick={() => setSubtitleSearchOpen(true)}>Find subtitles with SubDL</button>
-                    <p style={styles.helpText}>Save subtitle match details first to use IMDb/TMDB IDs in search.</p>
+                  {isVideo && <div className="admin-edit-subtitle-panel">
+                    <div className="admin-edit-subtitle-heading">
+                      <div><strong>Subtitles</strong><p>Choose a language, then add or replace a track.</p></div>
+                      <button type="button" style={styles.button("secondary", saving)} disabled={saving} onClick={() => setSubtitleSearchOpen(true)}>Find on SubDL</button>
+                    </div>
+                    {subtitleTracks.length > 0 && <div className="admin-edit-subtitle-tracks" aria-label="Current subtitle tracks">
+                      {subtitleTracks.map((track) => <span key={track.id}><b>{formatLanguageLabel(track.language)}</b> · {track.title || `Track ${track.streamIndex + 1}`}</span>)}
+                    </div>}
+                    <p className="admin-edit-subtitle-hint">SubDL can add a shared track or replace an existing track in the same language. Save match details first to search by IMDb/TMDB ID.</p>
+                    <label htmlFor="admin-edit-media-subtitle" className="admin-edit-subtitle-field-label">Upload a subtitle file</label>
                     <input
                       id="admin-edit-media-subtitle"
                       type="file"
@@ -772,24 +780,20 @@ export default function MediaMetadataEditorModal({
                       style={styles.fileInput}
                       disabled={saving}
                     />
-                    <p style={styles.helpText}>Upload VTT, SRT, ASS, or SSA. Choose a track to replace, or add a new one.</p>
-                    <div className="admin-edit-subtitle-options">
-                      <select aria-label="Subtitle track" value={subtitleTargetId} onChange={(e) => {
-                        setSubtitleTargetId(e.target.value);
-                        const selected = subtitleTracks.find((track) => String(track.id) === e.target.value);
-                        if (selected) {
-                          const knownLanguages = { eng: "en", ind: "id", jpn: "ja", kor: "ko", spa: "es", fra: "fr" };
-                          const language = knownLanguages[selected.language] || selected.language;
-                          setSubtitleLanguage(["id", "en", "ja", "ko", "es", "fr"].includes(language) ? language : "und");
-                        }
-                      }} style={styles.input} disabled={saving}>
-                        <option value="">Add new subtitle track</option>
-                        {subtitleTracks.map((track) => <option key={track.id} value={track.id}>Replace {track.title || `Track ${track.streamIndex + 1}`} ({track.language || "und"})</option>)}
-                      </select>
-                      <select aria-label="Subtitle language" value={subtitleLanguage} onChange={(e) => setSubtitleLanguage(e.target.value)} style={styles.input} disabled={saving}>
-                        <option value="id">Indonesian</option><option value="en">English</option><option value="ja">Japanese</option><option value="ko">Korean</option><option value="es">Spanish</option><option value="fr">French</option><option value="und">Unknown</option>
-                      </select>
-                    </div>
+                    {subtitleFile && <div className="admin-edit-subtitle-options">
+                      <label>Language
+                        <select aria-label="Subtitle language" value={subtitleLanguage} onChange={(e) => { setSubtitleLanguage(e.target.value); setSubtitleTargetId(""); }} style={styles.input} disabled={saving}>
+                          {["id", "en", "ja", "ko", "es", "fr", "und", ...subtitleTracks.map((track) => normalizeSubtitleLanguage(track.language))].filter((language, index, all) => all.indexOf(language) === index).map((language) => <option key={language} value={language}>{formatLanguageLabel(language)}</option>)}
+                        </select>
+                      </label>
+                      <label>Save as
+                        <select aria-label="Subtitle track" value={subtitleTargetId} onChange={(e) => setSubtitleTargetId(e.target.value)} style={styles.input} disabled={saving}>
+                          <option value="">Add a new {formatLanguageLabel(subtitleLanguage)} track</option>
+                          {subtitleTracks.filter((track) => normalizeSubtitleLanguage(track.language) === subtitleLanguage).map((track) => <option key={track.id} value={track.id}>Replace {track.title || `Track ${track.streamIndex + 1}`}</option>)}
+                        </select>
+                      </label>
+                    </div>}
+                    {subtitleFile && subtitleTargetId && <p className="admin-edit-subtitle-hint">The selected track keeps its place in the player; its subtitle file will be replaced when you save.</p>}
                   </div>}
 
                   {isAudio && (
@@ -897,8 +901,8 @@ export default function MediaMetadataEditorModal({
           setTranslateNotice({ type: "success", text: "Lirik berhasil diperbarui!" });
         }}
       />
-      {subtitleSearchOpen && <SubtitleSearchDialog media={mediaData} initialMatch={subtitleMatch} onClose={() => setSubtitleSearchOpen(false)} onImported={(track) => {
-        if (typeof track.id === "number") setSubtitleTracks((current) => current.some((item) => item.id === track.id) ? current : [...current, track]);
+      {subtitleSearchOpen && <SubtitleSearchDialog media={mediaData} initialMatch={subtitleMatch} sharedTracks={subtitleTracks} onClose={() => setSubtitleSearchOpen(false)} onImported={(track) => {
+        if (typeof track.id === "number") setSubtitleTracks((current) => [...current.filter((item) => item.id !== track.id), track]);
       }} />}
     </div>
   );

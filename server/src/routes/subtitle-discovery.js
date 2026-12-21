@@ -13,6 +13,7 @@ import { normalizeSubtitleMatch } from "../subtitle-match.js";
 const execFileAsync = promisify(execFile);
 const FORMATS = new Set([".srt", ".vtt", ".ass", ".ssa"]);
 const MAX_BYTES = 8 * 1024 * 1024;
+const subtitleLanguage = (value) => ({ eng: "en", ind: "id", jpn: "ja", kor: "ko", spa: "es", fra: "fr" })[value] || value || "und";
 
 function serializePersonal(row) {
   return {
@@ -176,11 +177,23 @@ export default async function subtitleDiscoveryRoutes(fastify, options = {}) {
     const candidate = JSON.parse(raw);
     const extension = extname(candidate.title || "").toLowerCase();
     if (!FORMATS.has(extension)) return reply.code(400).send({ error: "Unsupported subtitle format" });
-    const lockKey = `subtitle:import:${request.user.id}:${media.id}:${candidate.providerFileId}`;
+    const lockKey = request.accessTier < 100
+      ? `subtitle:import:${request.user.id}:${media.id}:language:${subtitleLanguage(candidate.language)}`
+      : `subtitle:import:${request.user.id}:${media.id}:${candidate.providerFileId}`;
     const lockToken = randomUUID();
     const acquired = await fastify.redis.set(lockKey, lockToken, "EX", 120, "NX");
     if (!acquired) return reply.code(409).send({ error: "This subtitle is already being imported" });
     try {
+    if (request.accessTier < 100) {
+      const { rows: available } = await fastify.pg.query(
+        `SELECT language FROM media_subtitles WHERE media_id = $1
+         UNION ALL SELECT language FROM user_media_subtitles WHERE media_id = $1 AND user_id = $2`,
+        [media.id, request.user.id],
+      );
+      if (available.some((track) => subtitleLanguage(track.language) === subtitleLanguage(candidate.language))) {
+        return reply.code(409).send({ error: "A subtitle in this language is already available", code: "SUBTITLE_LANGUAGE_EXISTS" });
+      }
+    }
     const { rows: existing } = await fastify.pg.query(
       "SELECT * FROM user_media_subtitles WHERE user_id = $1 AND media_id = $2 AND provider = 'subdl' AND provider_file_id = $3",
       [request.user.id, media.id, candidate.providerFileId],
@@ -251,8 +264,25 @@ export default async function subtitleDiscoveryRoutes(fastify, options = {}) {
     );
     const personal = rows[0];
     if (!personal) return reply.code(404).send({ error: "Subtitle not found" });
+    const replaceId = request.body?.replaceId == null ? "" : String(request.body.replaceId);
+    if (replaceId && !/^\d+$/.test(replaceId)) return reply.code(400).send({ error: "Invalid subtitle track to replace" });
+    let replaced = null;
+    if (replaceId) {
+      const { rows: targets } = await fastify.pg.query(
+        "SELECT * FROM media_subtitles WHERE id = $1 AND media_id = $2",
+        [replaceId, media.id],
+      );
+      if (!targets.length) return reply.code(404).send({ error: "Subtitle track to replace was not found" });
+      replaced = targets[0];
+      if (subtitleLanguage(replaced.language) !== subtitleLanguage(personal.language)) {
+        return reply.code(400).send({ error: "Choose a subtitle track with the same language" });
+      }
+    }
     const { rows: shared } = await fastify.pg.query("SELECT * FROM media_subtitles WHERE source_user_subtitle_id = $1", [personal.id]);
-    if (shared.length) return serializeSubtitle(shared[0]);
+    if (shared.length) {
+      if (replaced && String(shared[0].id) !== String(replaced.id)) return reply.code(409).send({ error: "This subtitle is already shared as another track" });
+      return serializeSubtitle(shared[0]);
+    }
     const base = randomUUID();
     const directory = join(dataDir, "subtitles", String(media.id));
     await mkdir(directory, { recursive: true });
@@ -261,12 +291,24 @@ export default async function subtitleDiscoveryRoutes(fastify, options = {}) {
     try {
       await copyFile(join(dataDir, personal.vtt_path), join(dataDir, vttRelative));
       if (assRelative) await copyFile(join(dataDir, personal.ass_path), join(dataDir, assRelative));
-      const result = await fastify.pg.query(
-        `INSERT INTO media_subtitles (media_id, stream_index, language, title, format, is_default, has_ass_styling, vtt_path, ass_path, source_user_subtitle_id, updated_at)
-         VALUES ($1, (SELECT COALESCE(MAX(stream_index), -1) + 1 FROM media_subtitles WHERE media_id = $1), $2, $3, $4, FALSE, $5, $6, $7, $8, NOW()) RETURNING *`,
-        [media.id, personal.language, personal.title, personal.format, personal.has_ass_styling, vttRelative, assRelative, personal.id],
-      );
-      return reply.code(201).send(serializeSubtitle(result.rows[0]));
+      const result = replaced
+        ? await fastify.pg.query(
+          `UPDATE media_subtitles SET language = $3, title = $4, format = $5, has_ass_styling = $6,
+           vtt_path = $7, ass_path = $8, source_user_subtitle_id = $9, updated_at = NOW()
+           WHERE id = $1 AND media_id = $2 RETURNING *`,
+          [replaced.id, media.id, personal.language, personal.title, personal.format, personal.has_ass_styling, vttRelative, assRelative, personal.id],
+        )
+        : await fastify.pg.query(
+          `INSERT INTO media_subtitles (media_id, stream_index, language, title, format, is_default, has_ass_styling, vtt_path, ass_path, source_user_subtitle_id, updated_at)
+           VALUES ($1, (SELECT COALESCE(MAX(stream_index), -1) + 1 FROM media_subtitles WHERE media_id = $1), $2, $3, $4, FALSE, $5, $6, $7, $8, NOW()) RETURNING *`,
+          [media.id, personal.language, personal.title, personal.format, personal.has_ass_styling, vttRelative, assRelative, personal.id],
+        );
+      if (replaced) {
+        for (const oldPath of [replaced.vtt_path, replaced.ass_path]) {
+          if (oldPath && oldPath !== vttRelative && oldPath !== assRelative) await rm(join(dataDir, oldPath), { force: true }).catch(() => {});
+        }
+      }
+      return reply.code(replaced ? 200 : 201).send(serializeSubtitle(result.rows[0]));
     } catch (error) {
       await rm(join(dataDir, vttRelative), { force: true }).catch(() => {});
       if (assRelative) await rm(join(dataDir, assRelative), { force: true }).catch(() => {});
