@@ -177,14 +177,24 @@ export default async function subtitleDiscoveryRoutes(fastify, options = {}) {
     const candidate = JSON.parse(raw);
     const extension = extname(candidate.title || "").toLowerCase();
     if (!FORMATS.has(extension)) return reply.code(400).send({ error: "Unsupported subtitle format" });
-    const lockKey = request.accessTier < 100
+    const isAdmin = request.accessTier >= 100;
+    const replaceId = request.body?.replaceId == null ? "" : String(request.body.replaceId);
+    if (replaceId && (!isAdmin || !/^\d+$/.test(replaceId))) return reply.code(isAdmin ? 400 : 403).send({ error: isAdmin ? "Invalid subtitle track to replace" : "Administrator access required" });
+    let replaced = null;
+    if (replaceId) {
+      const { rows } = await fastify.pg.query("SELECT * FROM media_subtitles WHERE id = $1 AND media_id = $2", [replaceId, media.id]);
+      if (!rows.length) return reply.code(404).send({ error: "Subtitle track to replace was not found" });
+      replaced = rows[0];
+      if (subtitleLanguage(replaced.language) !== subtitleLanguage(candidate.language)) return reply.code(400).send({ error: "Choose a subtitle track with the same language" });
+    }
+    const lockKey = !isAdmin
       ? `subtitle:import:${request.user.id}:${media.id}:language:${subtitleLanguage(candidate.language)}`
-      : `subtitle:import:${request.user.id}:${media.id}:${candidate.providerFileId}`;
+      : `subtitle:import:shared:${media.id}:${replaceId ? `track:${replaceId}` : `provider:${candidate.providerFileId}`}`;
     const lockToken = randomUUID();
     const acquired = await fastify.redis.set(lockKey, lockToken, "EX", 120, "NX");
     if (!acquired) return reply.code(409).send({ error: "This subtitle is already being imported" });
     try {
-    if (request.accessTier < 100) {
+    if (!isAdmin) {
       const { rows: available } = await fastify.pg.query(
         `SELECT language FROM media_subtitles WHERE media_id = $1
          UNION ALL SELECT language FROM user_media_subtitles WHERE media_id = $1 AND user_id = $2`,
@@ -194,11 +204,16 @@ export default async function subtitleDiscoveryRoutes(fastify, options = {}) {
         return reply.code(409).send({ error: "A subtitle in this language is already available", code: "SUBTITLE_LANGUAGE_EXISTS" });
       }
     }
-    const { rows: existing } = await fastify.pg.query(
-      "SELECT * FROM user_media_subtitles WHERE user_id = $1 AND media_id = $2 AND provider = 'subdl' AND provider_file_id = $3",
-      [request.user.id, media.id, candidate.providerFileId],
-    );
-    if (existing.length) return serializePersonal(existing[0]);
+    if (isAdmin) {
+      const { rows: existing } = await fastify.pg.query(
+        "SELECT * FROM media_subtitles WHERE media_id = $1 AND provider = 'subdl' AND provider_file_id = $2 ORDER BY id LIMIT 1",
+        [media.id, candidate.providerFileId],
+      );
+      if (existing.length) {
+        if (replaced && String(existing[0].id) !== String(replaced.id)) return reply.code(409).send({ error: "This SubDL subtitle is already saved as another track" });
+        return serializeSubtitle(existing[0]);
+      }
+    }
     if (!apiKey) return reply.code(503).send({ error: "SubDL API key is not configured on the server", code: "SUBDL_NOT_CONFIGURED" });
     let bytes;
     try {
@@ -207,12 +222,12 @@ export default async function subtitleDiscoveryRoutes(fastify, options = {}) {
       if (error instanceof SubdlError) return reply.code(error.status).send({ error: error.message });
       return reply.code(502).send({ error: "Could not download subtitle" });
     }
-    const directory = join(dataDir, "subtitles", "users", String(request.user.id), String(media.id));
+    const directory = isAdmin ? join(dataDir, "subtitles", String(media.id)) : join(dataDir, "tmp", "subtitles");
     await mkdir(directory, { recursive: true });
     const fileId = randomUUID();
     const sourcePath = join(directory, `${fileId}${extension}`);
     const vttPath = join(directory, `${fileId}.vtt`);
-    const relativeBase = `subtitles/users/${request.user.id}/${media.id}/${fileId}`;
+    const relativeBase = isAdmin ? `subtitles/${media.id}/${fileId}` : `tmp/subtitles/${fileId}`;
     let saved = false;
     try {
       await writeFile(sourcePath, bytes);
@@ -223,22 +238,37 @@ export default async function subtitleDiscoveryRoutes(fastify, options = {}) {
       if (!vtt.trimStart().startsWith("WEBVTT") || !vtt.includes("-->")) {
         throw new Error("Subtitle file has no valid cues");
       }
+      if (!isAdmin) return {
+        id: `temporary:${fileId}`, mediaId: media.id, language: candidate.language || "und", title: candidate.title,
+        format: "vtt", hasAssStyling: false, temporary: true, vtt,
+      };
       const assRelative = extension === ".ass" || extension === ".ssa" ? `${relativeBase}${extension}` : null;
-      const result = await fastify.pg.query(
-        `INSERT INTO user_media_subtitles
-         (user_id, media_id, provider, provider_file_id, language, title, format, has_ass_styling, vtt_path, ass_path)
-         VALUES ($1, $2, 'subdl', $3, $4, $5, $6, $7, $8, $9)
-         ON CONFLICT (user_id, media_id, provider, provider_file_id) DO UPDATE SET title = EXCLUDED.title
-         RETURNING *`,
-        [request.user.id, media.id, candidate.providerFileId, candidate.language || "und", candidate.title, extension.slice(1), Boolean(assRelative), `${relativeBase}.vtt`, assRelative],
-      );
+      const values = [media.id, candidate.language || "und", candidate.title, extension.slice(1), Boolean(assRelative), `${relativeBase}.vtt`, assRelative, candidate.providerFileId];
+      const result = replaced
+        ? await fastify.pg.query(
+          `UPDATE media_subtitles SET language = $2, title = $3, format = $4, has_ass_styling = $5,
+           vtt_path = $6, ass_path = $7, provider = 'subdl', provider_file_id = $8,
+           source_user_subtitle_id = NULL, updated_at = NOW() WHERE id = $9 AND media_id = $1 RETURNING *`,
+          [...values, replaced.id],
+        )
+        : await fastify.pg.query(
+          `INSERT INTO media_subtitles
+           (media_id, stream_index, language, title, format, is_default, has_ass_styling, vtt_path, ass_path, provider, provider_file_id, updated_at)
+           VALUES ($1, (SELECT COALESCE(MAX(stream_index), -1) + 1 FROM media_subtitles WHERE media_id = $1), $2, $3, $4, FALSE, $5, $6, $7, 'subdl', $8, NOW()) RETURNING *`,
+          values,
+        );
       saved = true;
-      return reply.code(201).send(serializePersonal(result.rows[0]));
+      if (replaced) {
+        for (const oldPath of [replaced.vtt_path, replaced.ass_path]) {
+          if (oldPath && oldPath !== `${relativeBase}.vtt` && oldPath !== assRelative) await rm(join(dataDir, oldPath), { force: true }).catch(() => {});
+        }
+      }
+      return reply.code(replaced ? 200 : 201).send(serializeSubtitle(result.rows[0]));
     } catch (error) {
       request.log.warn({ err: error, mediaId: media.id }, "subtitle import failed");
       return reply.code(422).send({ error: "Could not import this subtitle" });
     } finally {
-      if (!saved) {
+      if (!isAdmin || !saved) {
         await rm(sourcePath, { force: true }).catch(() => {});
         if (vttPath !== sourcePath) await rm(vttPath, { force: true }).catch(() => {});
       } else if (extension === ".srt") {

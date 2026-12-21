@@ -84,25 +84,16 @@ export function SubtitleSearchDialog({ media, initialMatch = null, sharedTracks 
     finally { setBusy(false); }
   }
 
-  async function importCandidate(item, share = false, replaceId = "") {
+  async function importCandidate(item, replaceId = "") {
     setImporting(item.lookupId);
     setMessage("");
     try {
       const response = await api(`/api/media/${media.id}/subtitle-candidates/import`, {
-        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ lookupId: item.lookupId }),
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ lookupId: item.lookupId, ...(replaceId ? { replaceId } : {}) }),
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Import failed");
-      let track = data;
-      if (share) {
-        const subtitleId = String(data.id).replace(/^mine:/, "");
-        const promoted = await api(`/api/media/${media.id}/my-subtitles/${subtitleId}/promote`, {
-          method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(replaceId ? { replaceId } : {}),
-        });
-        track = await promoted.json();
-        if (!promoted.ok) throw new Error(track.error || "Could not share subtitle");
-      }
-      onImported(track);
+      onImported(data);
       onClose();
     } catch (error) { setMessage(error.message); }
     finally { setImporting(null); setShareCandidate(null); setConfirmShare(false); }
@@ -147,8 +138,8 @@ export function SubtitleSearchDialog({ media, initialMatch = null, sharedTracks 
           return <article key={item.lookupId}>
           <div><strong>{item.title}</strong><small>{formatLanguageLabel(item.language)} · {item.format.toUpperCase()}{item.season ? ` · S${item.season}` : ""}{item.episode ? ` E${item.episode}` : ""}{item.hearingImpaired ? " · Hearing impaired" : ""}</small>{item.release && <small>{item.release}</small>}{item.match === "review" && <small>Check the episode before importing.</small>}</div>
           <div className="subtitle-search-actions">
-            <button type="button" disabled={Boolean(importing) || (!isAdmin && (!tracksReady || exists))} onClick={() => importCandidate(item)}>{importing === item.lookupId ? "Importing…" : !isAdmin && exists ? "Language available" : "Use personally"}</button>
-            {isAdmin && <button type="button" disabled={Boolean(importing)} onClick={() => { setShareCandidate(item); setShareTargetId(""); }}>Add or replace for everyone</button>}
+            {!isAdmin && <button type="button" disabled={Boolean(importing) || !tracksReady || exists} onClick={() => importCandidate(item)}>{importing === item.lookupId ? "Loading…" : exists ? "Language available" : "Use temporarily"}</button>}
+            {isAdmin && <button type="button" disabled={Boolean(importing)} onClick={() => { setShareCandidate(item); setShareTargetId(""); }}>Save for everyone</button>}
           </div>
         </article>;
         })}
@@ -165,11 +156,11 @@ export function SubtitleSearchDialog({ media, initialMatch = null, sharedTracks 
         <div><button type="button" onClick={() => setShareCandidate(null)}>Cancel</button><button type="button" disabled={Boolean(importing)} onClick={() => setConfirmShare(true)}>{selectedShareTarget ? "Review replacement" : "Review sharing"}</button></div>
       </div>}
       <ConfirmationDialog confirmation={confirmShare && shareCandidate ? {
-        title: selectedShareTarget ? `Replace ${formatLanguageLabel(shareCandidate.language)} subtitle?` : "Share this subtitle with everyone?",
+        title: selectedShareTarget ? `Replace ${formatLanguageLabel(shareCandidate.language)} subtitle?` : "Save this subtitle for everyone?",
         description: shareCandidate.title,
-        impact: selectedShareTarget ? `“${selectedShareTarget.title}” will be replaced for everyone who can access this video.` : "All accounts with access to this video can select the new subtitle.",
-        confirmLabel: selectedShareTarget ? "Replace subtitle" : "Import and share",
-      } : null} onCancel={() => setConfirmShare(false)} onConfirm={() => importCandidate(shareCandidate, true, shareTargetId)} />
+        impact: selectedShareTarget ? `“${selectedShareTarget.title}” will be replaced for everyone who can access this video.` : "This subtitle will be saved for everyone who can access this video.",
+        confirmLabel: selectedShareTarget ? "Replace subtitle" : "Save subtitle",
+      } : null} onCancel={() => setConfirmShare(false)} onConfirm={() => importCandidate(shareCandidate, shareTargetId)} />
     </section>
   </div>, document.body);
 }

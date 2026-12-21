@@ -536,9 +536,13 @@ export function FullPlayer({ navigation }) {
     setSubtitleOpen(false);
     if (!track) { setSelectedSubtitleId(null); setSubtitleCues([]); return; }
     try {
-      const response = await api(track.vttUrl);
-      if (!response.ok) throw new Error("Could not load subtitle file");
-      const cues = parseWebVtt(await response.text());
+      let vtt = track.temporary ? track.vtt : null;
+      if (!vtt) {
+        const response = await api(track.vttUrl);
+        if (!response.ok) throw new Error("Could not load subtitle file");
+        vtt = await response.text();
+      }
+      const cues = parseWebVtt(vtt);
       if (!cues.length) throw new Error("This subtitle has no readable cues");
       setSelectedSubtitleId(track.id);
       setSubtitleCues(cues);
@@ -567,7 +571,7 @@ export function FullPlayer({ navigation }) {
       const track = await apiJson(`/api/media/${media.id}/subtitle-candidates/import`, {
         method: "POST", body: JSON.stringify({ lookupId: candidate.lookupId }),
       });
-      setSubtitleTracks((current) => current.some((item) => item.id === track.id) ? current : [...current, track]);
+      setSubtitleTracks((current) => [...current.filter((item) => item.id !== track.id), track]);
       await chooseSubtitle(track);
     } catch (error) { setSubtitleSearchError(error.message || "Subtitle import failed"); }
     finally { setSubtitleSearchBusy(false); }

@@ -154,6 +154,7 @@ export function VideoPlayer({
   const [isScrubbing, setIsScrubbing] = useState(false);
 
   const assControllerRef = useRef(null);
+  const temporarySubtitleUrlsRef = useRef([]);
   const [subtitles, setSubtitles] = useState([]);
   const [selectedSubtitleId, setSelectedSubtitleId] = useState(null);
   const [subtitleMode, setSubtitleMode] = useState("ass");
@@ -164,6 +165,11 @@ export function VideoPlayer({
   const [subtitleRect, setSubtitleRect] = useState(null);
   const [activeCues, setActiveCues] = useState([]);
   const [subtitleSearchOpen, setSubtitleSearchOpen] = useState(false);
+
+  useEffect(() => () => {
+    for (const url of temporarySubtitleUrlsRef.current) URL.revokeObjectURL(url);
+    temporarySubtitleUrlsRef.current = [];
+  }, [currentMedia?.id]);
 
   const mediaDuration = duration || currentMedia?.duration || 0;
   const max = Math.max(mediaDuration, position, 1);
@@ -1052,10 +1058,17 @@ export function VideoPlayer({
       />
       {subtitleSearchOpen && currentMedia && <SubtitleSearchDialog
         media={currentMedia}
+        sharedTracks={subtitles}
         onClose={() => setSubtitleSearchOpen(false)}
         onImported={(track) => {
-          setSubtitles((current) => [...current.filter((item) => item.id !== track.id), track]);
-          setSelectedSubtitleId(track.id);
+          let selected = track;
+          if (track.temporary && track.vtt) {
+            const vttUrl = URL.createObjectURL(new Blob([track.vtt], { type: "text/vtt" }));
+            temporarySubtitleUrlsRef.current.push(vttUrl);
+            selected = { ...track, vttUrl, vtt: undefined };
+          }
+          setSubtitles((current) => [...current.filter((item) => item.id !== selected.id), selected]);
+          setSelectedSubtitleId(selected.id);
         }}
       />}
     </div>
