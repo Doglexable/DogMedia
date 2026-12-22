@@ -148,6 +148,7 @@ export function VideoPlayer({
   const toastTimeoutRef = useRef(null);
 
   const [showHud, setShowHud] = useState(true);
+  const [subtitleMenuOpen, setSubtitleMenuOpen] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [isPip, setIsPip] = useState(false);
   const [canPip, setCanPip] = useState(false);
@@ -394,23 +395,30 @@ export function VideoPlayer({
   const resetHudTimer = useCallback(() => {
     setShowHud(true);
     if (hideHudTimeoutRef.current) clearTimeout(hideHudTimeoutRef.current);
-    if (!paused) {
+    if (!paused && !subtitleMenuOpen) {
       hideHudTimeoutRef.current = setTimeout(() => {
         if (!isScrubbing) {
           setShowHud(false);
         }
       }, 2500);
     }
-  }, [paused, isScrubbing]);
+  }, [paused, isScrubbing, subtitleMenuOpen]);
 
   useEffect(() => {
-    if (paused) {
+    const root = rootRef.current;
+    if (!root) return;
+    root.addEventListener("mousemove", resetHudTimer);
+    return () => root.removeEventListener("mousemove", resetHudTimer);
+  }, [resetHudTimer]);
+
+  useEffect(() => {
+    if (paused || subtitleMenuOpen) {
       setShowHud(true);
       if (hideHudTimeoutRef.current) clearTimeout(hideHudTimeoutRef.current);
     } else {
       resetHudTimer();
     }
-  }, [paused, resetHudTimer]);
+  }, [paused, resetHudTimer, subtitleMenuOpen]);
 
   // Fullscreen toggle
   const toggleFullscreen = useCallback(async () => {
@@ -709,7 +717,6 @@ export function VideoPlayer({
     <div
       ref={rootRef}
       className={`video-player-root ${conflict ? "has-connect-bar " : ""}${!showHud && !paused ? "video-player-root--hide-cursor" : ""} ${queueOpen ? "video-player-root--with-queue-sidebar" : ""}`}
-      onMouseMove={resetHudTimer}
       onContextMenu={onPreventMenu}
       onClick={handleStageClick}
     >
@@ -928,6 +935,7 @@ export function VideoPlayer({
                     selectedSubtitleId={selectedSubtitleId}
                     subtitleMode={subtitleMode}
                     subtitlePrefs={subtitlePrefs}
+                    onOpenChange={setSubtitleMenuOpen}
                     onSubtitlePrefsChange={updateSubtitlePrefs}
                     onSearch={() => setSubtitleSearchOpen(true)}
                     onSelectSubtitle={(id) => {

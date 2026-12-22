@@ -42,11 +42,16 @@ export function SubtitlesMenu({
   onSelectSubtitle,
   onSelectMode,
   onSearch,
+  onOpenChange,
   subtitlePrefs = { position: "normal", size: "medium" },
   onSubtitlePrefsChange,
 }) {
   const [open, setOpen] = useState(false);
   const menuRef = useRef(null);
+
+  useEffect(() => {
+    onOpenChange?.(open);
+  }, [open, onOpenChange]);
 
   useEffect(() => {
     if (!open) return;
