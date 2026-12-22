@@ -4,7 +4,9 @@ import { dirname, extname, join } from "path";
 import { promisify } from "util";
 import { randomUUID } from "crypto";
 import { ENCODING_GROUP, ENCODING_STREAM, URGENT_ENCODING_GROUP, URGENT_ENCODING_STREAM } from "./encoding-queue.js";
+import { enqueueScheduledVideoHigh } from "./encoding-queue.js";
 import { ENCODED_QUALITIES, ENCODING_PRESETS, mediaKind, shouldCreateVariant } from "./media-quality.js";
+import { prepareOriginalPlayback } from "./original-playback.js";
 
 const execFileAsync = promisify(execFile);
 export const DEFAULT_IDLE_MS = Number.parseInt(process.env.ENCODING_WORKER_CLAIM_IDLE_MS || "3600000", 10);
@@ -43,7 +45,7 @@ export function parseStreamFields(values = []) {
 
 export async function probeSource(filePath) {
   const { stdout } = await execFileAsync("ffprobe", [
-    "-v", "error", "-show_entries", "format=bit_rate,duration,format_name:stream=codec_type,codec_name,width,height,bit_rate,duration",
+    "-v", "error", "-show_entries", "format=bit_rate,duration,format_name:stream=codec_type,codec_name,profile,pix_fmt,width,height,bit_rate,duration",
     "-of", "json", filePath,
   ]);
   const data = JSON.parse(stdout || "{}");
@@ -56,6 +58,9 @@ export async function probeSource(filePath) {
     hasVideo: Boolean(video),
     videoCodec: video?.codec_name || null,
     audioCodec: audio?.codec_name || null,
+    audioCodecs: data.streams?.filter((stream) => stream.codec_type === "audio").map((stream) => stream.codec_name) || [],
+    audioProfiles: data.streams?.filter((stream) => stream.codec_type === "audio").map((stream) => stream.profile) || [],
+    videoPixelFormat: video?.pix_fmt || null,
     audioDuration: Number(audio?.duration || 0),
     container: data.format?.format_name || null,
     audioStreamCount,
@@ -196,7 +201,7 @@ async function updateVariantProgress(pg, { mediaId, progressPercent, quality, so
   );
 }
 
-export async function processEncodingJob({ dataDir, log, mediaId, pg, sourceVersion, quality: requestedQuality = null, probeSourceImpl = probeSource, runFfmpegImpl = runFfmpegWithProgress }) {
+export async function processEncodingJob({ dataDir, log, mediaId, pg, redis, sourceVersion, quality: requestedQuality = null, probeSourceImpl = probeSource, runFfmpegImpl = runFfmpegWithProgress }) {
   const { rows } = await pg.query(
     "SELECT id, category_id, file_path, mime_type, source_version FROM media_assets WHERE id = $1",
     [mediaId]
@@ -322,6 +327,16 @@ export async function processEncodingJob({ dataDir, log, mediaId, pg, sourceVers
       throw error;
     }
   }
+  if (kind === "video" && redis && (requestedQuality === "low" || requestedQuality === null)) {
+    await enqueueScheduledVideoHigh({ pg, redis, mediaId, sourceVersion });
+  }
+  if (kind === "video" && redis && (requestedQuality === "high" || requestedQuality === null)) {
+    try {
+      await prepareOriginalPlayback({ dataDir, media, pg, sourceVersion, probe: probeSourceImpl });
+    } catch (error) {
+      log?.error?.({ err: error, mediaId }, "browser-safe original preparation failed");
+    }
+  }
   return { created, skipped };
 }
 
@@ -400,7 +415,7 @@ export async function runEncodingWorker({
         const sourceVersion = Number(fields.sourceVersion);
         const quality = fields.quality;
         try {
-          await processJob({ dataDir, log, mediaId, pg, sourceVersion, quality });
+          await processJob({ dataDir, log, mediaId, pg, redis, sourceVersion, quality });
           await redis.xack(URGENT_ENCODING_STREAM, URGENT_ENCODING_GROUP, messageId);
         } catch (error) {
           await pg.query(`UPDATE media_encoding_variants SET status = 'failed', last_error = $1, updated_at = NOW() WHERE media_id = $2 AND source_version = $3 AND quality = $4 AND status != 'ready'`, [error.message || "Encoding failed", mediaId, sourceVersion, quality]);
@@ -444,7 +459,7 @@ export async function runEncodingWorker({
           stream: ENCODING_STREAM,
         });
         try {
-          await processJob({ dataDir, log, mediaId, pg, sourceVersion });
+          await processJob({ dataDir, log, mediaId, pg, redis, sourceVersion, quality: fields.quality || null });
           await redis.xack(ENCODING_STREAM, ENCODING_GROUP, messageId);
         } catch (error) {
           log?.error?.({ attempts, err: error, mediaId, sourceVersion }, "encoding job failed");

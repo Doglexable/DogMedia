@@ -40,6 +40,25 @@ export async function enqueueEncodingQuality(args) {
   return enqueueQuality(args);
 }
 
+export async function enqueueScheduledVideoHigh({ pg, redis, mediaId, sourceVersion }) {
+  const inserted = await pg.query(
+    `INSERT INTO media_encoding_variants (media_id, source_version, quality, status)
+     VALUES ($1, $2, 'high', 'queued') ON CONFLICT (media_id, quality, source_version) DO NOTHING
+     RETURNING quality`,
+    [mediaId, sourceVersion]
+  );
+  if (!inserted.rows.length) {
+    const existing = await pg.query(
+      "SELECT status FROM media_encoding_variants WHERE media_id = $1 AND source_version = $2 AND quality = 'high'",
+      [mediaId, sourceVersion]
+    );
+    if (existing.rows[0]?.status !== "queued") return false;
+  }
+  await redis.xadd(ENCODING_STREAM, "*", "mediaId", String(mediaId),
+    "sourceVersion", String(sourceVersion), "quality", "high");
+  return true;
+}
+
 export async function enqueueMissingVideoQualities({ pg, redis, mediaId, sourceVersion }) {
   const { rows } = await pg.query(
     "SELECT quality, status FROM media_encoding_variants WHERE media_id = $1 AND source_version = $2 AND quality = ANY($3::text[])",

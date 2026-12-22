@@ -27,7 +27,6 @@ import {
   uploadCompletionStatusKey,
 } from "../upload-completion-queue.js";
 import { ENCODED_QUALITIES, normalizeRequestedQuality, selectActualQuality } from "../media-quality.js";
-import { shouldNormalizeMatroskaSource } from "../video-source-normalization.js";
 import { ACCESSIBLE_CATEGORY_TREE_SQL } from "../category-access.js";
 import {
   acquireExclusiveLease,
@@ -73,7 +72,12 @@ const MEDIA_ENCODING_FIELDS = `
     )
     ORDER BY requested.position
   ) || CASE
-    WHEN split_part(m.mime_type, '/', 1) = 'image' OR $1 >= ${ORIGINAL_QUALITY_MIN_TIER} THEN ARRAY['ori']::text[]
+    WHEN split_part(m.mime_type, '/', 1) = 'image' THEN ARRAY['ori']::text[]
+    WHEN split_part(m.mime_type, '/', 1) = 'audio' AND $1 >= ${ORIGINAL_QUALITY_MIN_TIER} THEN ARRAY['ori']::text[]
+    WHEN split_part(m.mime_type, '/', 1) = 'video' AND $1 >= ${ORIGINAL_QUALITY_MIN_TIER}
+      AND EXISTS (SELECT 1 FROM media_encoding_variants original
+        WHERE original.media_id = m.id AND original.source_version = m.source_version
+          AND original.quality = 'ori' AND original.status = 'ready') THEN ARRAY['ori']::text[]
     ELSE ARRAY[]::text[]
   END AS available_qualities,
   COALESCE((
@@ -646,8 +650,10 @@ export default async function (fastify, options = {}) {
               continue;
             }
           }
-          if (quality === "ori" && row.file_path && (accessTier >= ORIGINAL_QUALITY_MIN_TIER || row.mime_type?.startsWith("image/"))) {
-            const ready = await availability.check({ mediaId: row.id, sourceVersion: row.source_version, quality, filePath: row.file_path }, { repair: false });
+          if (quality === "ori" && (accessTier >= ORIGINAL_QUALITY_MIN_TIER || row.mime_type?.startsWith("image/"))) {
+            const originalPath = row.mime_type?.startsWith("video/") ? statuses.ori?.filePath : row.file_path;
+            if (!originalPath) continue;
+            const ready = await availability.check({ mediaId: row.id, sourceVersion: row.source_version, quality, filePath: originalPath }, { repair: false });
             if (!ready) continue;
           }
           available.push(quality);
@@ -1288,14 +1294,6 @@ export default async function (fastify, options = {}) {
       return reply.code(202).send({ status: "queued", qualities: queued });
     }
     const force = request.body?.force === true;
-    if (force && shouldNormalizeMatroskaSource(rows[0])) {
-      await enqueueMediaFinalization({
-        redis: fastify.redis,
-        mediaId: rows[0].id,
-        sourceVersion: rows[0].source_version,
-      });
-      return reply.code(202).send({ status: "queued", stage: "source-normalization" });
-    }
     const retried = await retryFailedEncoding({ pg: fastify.pg, redis: fastify.redis, mediaId: request.params.id, force });
     if (retried) return reply.code(202).send({ status: "queued" });
     return reply.code(409).send({ error: "No encoding variants to retry" });
@@ -1436,6 +1434,13 @@ export default async function (fastify, options = {}) {
     const protectedMedia = media.mime_type?.startsWith("audio/") || media.mime_type?.startsWith("video/");
     if (protectedMedia && requestedQuality === "ori" && request.accessTier < ORIGINAL_QUALITY_MIN_TIER) {
       return reply.code(403).send({ error: "Original quality requires admin access" });
+    }
+    if (media.mime_type?.startsWith("video/") && requestedQuality === "ori") {
+      const original = await fastify.pg.query(
+        "SELECT file_path FROM media_encoding_variants WHERE media_id = $1 AND source_version = $2 AND quality = 'ori' AND status = 'ready'",
+        [media.id, media.source_version]
+      );
+      if (!original.rows[0]?.file_path) return reply.code(409).send({ code: "ORIGINAL_NOT_READY", error: "Browser-safe original is not ready" });
     }
 
     const viewerId = resolveViewerId(request);
@@ -1598,7 +1603,9 @@ export default async function (fastify, options = {}) {
       if (variant && typeof variant === "object") delete variant.filePath;
     }
     if (row.mime_type?.startsWith("image/") || request.accessTier >= ORIGINAL_QUALITY_MIN_TIER) {
-      if (await availability.check({ mediaId: row.id, sourceVersion: row.source_version, quality: "ori", filePath: row.file_path }, { force: true, repair: false })) {
+      const originalPath = row.mime_type?.startsWith("video/") && variants.ori?.status === "ready"
+        ? variants.ori.filePath : row.mime_type?.startsWith("video/") ? null : row.file_path;
+      if (originalPath && await availability.check({ mediaId: row.id, sourceVersion: row.source_version, quality: "ori", filePath: originalPath }, { force: true, repair: false })) {
         availableQualities.push("ori");
       }
     }
@@ -1669,6 +1676,15 @@ export default async function (fastify, options = {}) {
     let selectedPath = media.file_path;
     let selectedMime = media.mime_type;
     let fileStats;
+    if (media.mime_type?.startsWith("video/") && requestedQuality === "ori") {
+      const original = await fastify.pg.query(
+        "SELECT file_path, mime_type FROM media_encoding_variants WHERE media_id = $1 AND source_version = $2 AND quality = 'ori' AND status = 'ready'",
+        [id, media.source_version]
+      );
+      if (!original.rows[0]?.file_path) return reply.code(409).send({ code: "ORIGINAL_NOT_READY", error: "Browser-safe original is not ready" });
+      selectedPath = original.rows[0].file_path;
+      selectedMime = original.rows[0].mime_type;
+    }
     if (requestedQuality !== "ori") {
       const { rows: variants } = await fastify.pg.query(
         `SELECT quality, file_path, mime_type FROM media_encoding_variants

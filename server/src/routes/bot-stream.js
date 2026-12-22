@@ -33,8 +33,8 @@ function decodeCursor(value, kind, categoryId = null, query = null) {
   } catch { return false; }
 }
 
-function botStreamUrl(id, tier) {
-  const quality = tier >= ORIGINAL_QUALITY_MIN_TIER ? "ori" : "high";
+function botStreamUrl(id, tier, mimeType, originalReady) {
+  const quality = tier >= ORIGINAL_QUALITY_MIN_TIER && (!mimeType?.startsWith("video/") || originalReady) ? "ori" : "high";
   return `/api/bot/media/${id}/stream?quality=${quality}`;
 }
 
@@ -58,14 +58,16 @@ export default async function (fastify, options = {}) {
     const pattern = `%${query.replace(/[\\%_]/g, "\\$&")}%`;
     const { rows } = await fastify.pg.query(
       `${ACCESSIBLE_CATEGORY_TREE_SQL}
-       SELECT m.id, m.title, m.artists, m.mime_type, ac.name AS category_name
+       SELECT m.id, m.title, m.artists, m.mime_type, ac.name AS category_name,
+              EXISTS (SELECT 1 FROM media_encoding_variants v WHERE v.media_id = m.id
+                AND v.source_version = m.source_version AND v.quality = 'ori' AND v.status = 'ready') AS original_ready
        FROM media_assets m JOIN accessible_categories ac ON ac.id = m.category_id
        WHERE ($2 = '' OR (m.title || ' ' || COALESCE(m.artists, '')) ILIKE $3 ESCAPE '\\')
        ORDER BY m.id DESC LIMIT $4`,
       [Number(request.streamTokenUser.access_tier), query, pattern, limit]
     );
     return { media: rows.map((row) => ({
-      ...row, streamUrl: botStreamUrl(row.id, Number(request.streamTokenUser.access_tier)),
+      ...row, streamUrl: botStreamUrl(row.id, Number(request.streamTokenUser.access_tier), row.mime_type, row.original_ready),
     })) };
   });
 
@@ -161,6 +163,17 @@ export default async function (fastify, options = {}) {
     let actualQuality = "ori";
     let selectedPath = media.file_path;
     let mimeType = media.mime_type;
+    if (quality === "ori" && media.mime_type?.startsWith("video/")) {
+      const original = await fastify.pg.query(
+        "SELECT file_path, mime_type FROM media_encoding_variants WHERE media_id = $1 AND source_version = $2 AND quality = 'ori' AND status = 'ready'",
+        [id, media.source_version]
+      );
+      if (!original.rows[0]?.file_path) {
+        return reply.code(409).send({ error: "Browser-safe original is not ready", code: "ORIGINAL_NOT_READY" });
+      }
+      selectedPath = original.rows[0].file_path;
+      mimeType = original.rows[0].mime_type;
+    }
     if (quality !== "ori") {
       const { rows: variants } = await fastify.pg.query(
         `SELECT quality, file_path, mime_type FROM media_encoding_variants

@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faArrowRotateLeft } from "@fortawesome/free-solid-svg-icons/faArrowRotateLeft";
 import { faArrowRotateRight } from "@fortawesome/free-solid-svg-icons/faArrowRotateRight";
@@ -102,6 +102,8 @@ export function VideoPlayer({
   hasPrev,
   liked,
   mediaRef,
+  videoHost,
+  videoParkingRef,
   muted,
   paused,
   position,
@@ -110,23 +112,17 @@ export function VideoPlayer({
   sleepTimerRemaining,
   sleepTimerMode,
   hasPlaylist,
-  streamSrc,
   volume,
   quality,
   actualQuality,
   onChangeQuality,
   onAdvance,
   onChangeVolume,
-  onEnded,
-  onLoadedMetadata,
   onCloseFull,
   onOpenQueue,
-  onPause,
-  onPlay,
   onPreventMenu,
   onResume,
   onSeek,
-  onTimeUpdate,
   onToggleMute,
   onToggle,
   onToggleLike,
@@ -138,6 +134,14 @@ export function VideoPlayer({
 }) {
   const rootRef = useRef(null);
   const cardRef = useRef(null);
+  useLayoutEffect(() => {
+    if (!videoHost || !cardRef.current) return;
+    videoHost.className = "video-player-video-host";
+    cardRef.current.prepend(videoHost);
+    return () => {
+      if (videoParkingRef.current) videoParkingRef.current.appendChild(videoHost);
+    };
+  }, [videoHost, videoParkingRef]);
   const scrubberRef = useRef(null);
   const hideHudTimeoutRef = useRef(null);
   const clickTimeoutRef = useRef(null);
@@ -224,6 +228,19 @@ export function VideoPlayer({
   }, [currentMedia?.id]);
 
   const selectedTrack = subtitles.find((s) => s.id === selectedSubtitleId);
+
+  useEffect(() => {
+    const video = mediaRef.current;
+    if (!video || !selectedTrack || (subtitleMode === "ass" && selectedTrack.hasAssStyling)) return;
+    const track = document.createElement("track");
+    track.kind = "subtitles";
+    track.label = formatLanguageLabel(selectedTrack.language);
+    track.srclang = selectedTrack.language;
+    track.src = selectedTrack.vttUrl || `/api/media/${currentMedia?.id}/subtitles/${selectedTrack.id}/vtt`;
+    track.default = true;
+    video.appendChild(track);
+    return () => track.remove();
+  }, [currentMedia?.id, mediaRef, selectedTrack, subtitleMode]);
 
   // Manage ASS rendering and native text tracks
   useEffect(() => {
@@ -705,35 +722,6 @@ export function VideoPlayer({
         className="video-player-stage"
         style={{ viewTransitionName: mediaViewTransitionName(currentMedia?.id) }}
       >
-        {/* HTML5 Video Element - Full Viewport Coverage */}
-        <video
-          ref={mediaRef}
-          src={streamSrc}
-          controls={false}
-          controlsList="nodownload noplaybackrate"
-          disableRemotePlayback
-          preload="metadata"
-          muted={muted || volume <= 0}
-          className="video-player-video"
-          crossOrigin="anonymous"
-          onContextMenu={onPreventMenu}
-          onPlay={onPlay}
-          onPause={onPause}
-          onTimeUpdate={onTimeUpdate}
-          onLoadedMetadata={onLoadedMetadata}
-          onEnded={onEnded}
-        >
-          {selectedTrack && (subtitleMode === "vtt" || !selectedTrack.hasAssStyling) && (
-            <track
-              key={`${currentMedia?.id}-${selectedTrack.id}`}
-              kind="subtitles"
-              label={formatLanguageLabel(selectedTrack.language)}
-              srcLang={selectedTrack.language}
-              src={selectedTrack.vttUrl || `/api/media/${currentMedia?.id}/subtitles/${selectedTrack.id}/vtt`}
-              default
-            />
-          )}
-        </video>
 
         {activeCues.length > 0 && subtitleRect && (
           <div className={`video-player-cue video-player-cue--${subtitlePrefs.size}`} style={{ left: subtitleRect.left, top: subtitleRect.top, width: subtitleRect.width, height: subtitleRect.height }} aria-live="off">

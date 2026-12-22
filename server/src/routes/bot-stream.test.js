@@ -14,6 +14,29 @@ afterEach(async () => {
 });
 
 describe("bot stream token", () => {
+  it("does not expose a raw video original before browser-safe Ori is ready", async () => {
+    const token = createStreamToken();
+    const tokenHash = hashStreamToken(token);
+    const app = Fastify();
+    apps.push(app);
+    app.decorate("pg", { async query(sql, params) {
+      if (sql.includes("FROM stream_tokens t")) {
+        return { rows: params[0] === tokenHash ? [{ id: 3, access_tier: 100 }] : [] };
+      }
+      if (sql.includes("FROM media_assets m")) {
+        return { rows: [{ id: 1675, file_path: "151/1675.mp4", mime_type: "video/mp4", source_version: 1 }] };
+      }
+      return { rows: [] };
+    } });
+    await app.register(botStreamRoutes, { prefix: "/api/bot" });
+    const catalog = await app.inject({ url: "/api/bot/media", headers: { authorization: `Bearer ${token}` } });
+    expect(catalog.json().media[0].streamUrl).toBe("/api/bot/media/1675/stream?quality=high");
+    const response = await app.inject({ url: "/api/bot/media/1675/stream?quality=ori",
+      headers: { authorization: `Bearer ${token}` } });
+    expect(response.statusCode).toBe(409);
+    expect(response.json().code).toBe("ORIGINAL_NOT_READY");
+  });
+
   it("reads accessible media with a bearer token and supports byte ranges without a playback session", async () => {
     const directory = await mkdtemp(join(tmpdir(), "dogmedia-bot-stream-"));
     directories.push(directory);

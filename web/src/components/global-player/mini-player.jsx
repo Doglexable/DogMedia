@@ -1,4 +1,4 @@
-import { memo, useRef, useState } from "react";
+import { memo, useLayoutEffect, useRef, useState } from "react";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faArrowRotateRight } from "@fortawesome/free-solid-svg-icons/faArrowRotateRight";
 import { faExpand } from "@fortawesome/free-solid-svg-icons/faExpand";
@@ -16,17 +16,10 @@ const VideoMiniPlayer = memo(function VideoMiniPlayer({
   duration = 0,
   position = 0,
   paused = true,
-  mediaRef,
+  videoHost,
+  videoParkingRef,
   streamSrc,
-  muted,
-  volume,
   thumbSrc,
-  onPlay,
-  onPause,
-  onTimeUpdate,
-  onLoadedMetadata,
-  onEnded,
-  onPreventMenu,
   onToggle,
   onSeek,
   onOpenFull,
@@ -35,6 +28,15 @@ const VideoMiniPlayer = memo(function VideoMiniPlayer({
 }) {
   const [thumbError, setThumbError] = useState(false);
   const progressBarRef = useRef(null);
+  const previewRef = useRef(null);
+  useLayoutEffect(() => {
+    if (!videoHost || !previewRef.current) return;
+    videoHost.className = "video-mini-video-host";
+    previewRef.current.prepend(videoHost);
+    return () => {
+      if (videoParkingRef.current) videoParkingRef.current.appendChild(videoHost);
+    };
+  }, [videoHost, videoParkingRef]);
 
   const folderName = getMediaFolderName(currentMedia);
   const progressPercent = duration > 0 ? Math.min(100, Math.max(0, (position / duration) * 100)) : 0;
@@ -66,41 +68,23 @@ const VideoMiniPlayer = memo(function VideoMiniPlayer({
     >
       {/* ── 16:9 Video Preview / Thumbnail ── */}
       <div
+        ref={previewRef}
         className="video-mini-preview group/preview"
         style={{ viewTransitionName: mediaViewTransitionName(currentMedia?.id) }}
         onClick={onOpenFull}
       >
-        {streamSrc ? (
-          <video
-            ref={mediaRef}
-            src={streamSrc}
-            poster={!thumbError ? thumbSrc : undefined}
-            className="video-mini-video"
-            controls={false}
-            controlsList="nodownload noplaybackrate"
-            disableRemotePlayback
-            preload="metadata"
-            playsInline
-            muted={muted || volume <= 0}
-            onContextMenu={onPreventMenu}
-            onPlay={onPlay}
-            onPause={onPause}
-            onTimeUpdate={onTimeUpdate}
-            onLoadedMetadata={onLoadedMetadata}
-            onEnded={onEnded}
-          />
-        ) : thumbSrc && !thumbError ? (
+        {!streamSrc && thumbSrc && !thumbError ? (
           <img
             src={thumbSrc}
             alt={currentMedia?.title || "Video thumbnail"}
             className="video-mini-thumb"
             onError={() => setThumbError(true)}
           />
-        ) : (
+        ) : !streamSrc ? (
           <div className="w-full h-full flex flex-col items-center justify-center gap-2 bg-gradient-to-br from-neutral-900 via-neutral-950 to-black text-white/40">
             <FontAwesomeIcon icon={faFilm} className="text-3xl" />
           </div>
-        )}
+        ) : null}
 
         <div className="video-mini-scrim" />
 

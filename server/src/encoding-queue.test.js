@@ -1,5 +1,14 @@
 import { describe, expect, it, vi } from "vitest";
-import { enqueueEncodingQuality, enqueueMissingVideoQualities, retryFailedEncoding } from "./encoding-queue.js";
+import { enqueueEncodingQuality, enqueueMissingVideoQualities, enqueueScheduledVideoHigh, retryFailedEncoding } from "./encoding-queue.js";
+
+describe("enqueueScheduledVideoHigh", () => {
+  it("puts High on the nightly stream after Low", async () => {
+    const pg = { query: vi.fn().mockResolvedValue({ rows: [{ quality: "high" }] }) };
+    const redis = { xadd: vi.fn().mockResolvedValue("1-0") };
+    await expect(enqueueScheduledVideoHigh({ pg, redis, mediaId: 1675, sourceVersion: 1 })).resolves.toBe(true);
+    expect(redis.xadd).toHaveBeenCalledWith("media:encoding", "*", "mediaId", "1675", "sourceVersion", "1", "quality", "high");
+  });
+});
 
 describe("enqueueEncodingQuality", () => {
   it("requeues a previously skipped low video rendition during finalization", async () => {

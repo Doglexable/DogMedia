@@ -1,4 +1,5 @@
 import { createContext, Suspense, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { matchPath, useLocation, useNavigate } from "react-router-dom";
 import { api, createPlaybackSession, forceReleasePlaybackLease, getPlaybackLease, heartbeatPlaybackLease, mediaThumbnailUrl, playbackSocketUrl, preparePlaybackStream, releasePlaybackLease, requestPlaybackSocketTicket, resumePlaybackSession } from "../api";
 import { useAccess } from "../access-context";
@@ -89,6 +90,8 @@ export function GlobalPlayerProvider({ children }) {
   const location = useLocation();
   const { tier = 0, id: accountId } = useAccess() || {};
   const mediaRef = useRef(null);
+  const videoParkingRef = useRef(null);
+  const [videoHost] = useState(() => typeof document === "undefined" ? null : document.createElement("div"));
   const loadSeqRef = useRef(0);
   const queueLoadSeqRef = useRef(0);
   const appliedResumeRef = useRef(false);
@@ -2305,6 +2308,29 @@ export function GlobalPlayerProvider({ children }) {
               onEnded={handleEnded}
             />
           )}
+          {isVideo && videoHost && createPortal(
+            <video
+              ref={mediaRef}
+              src={streamSrc}
+              poster={thumbSrc}
+              controls={false}
+              controlsList="nodownload noplaybackrate"
+              disableRemotePlayback
+              preload="metadata"
+              playsInline
+              muted={muted || volume <= 0}
+              className={isFullPlayer ? "video-player-video" : "video-mini-video"}
+              crossOrigin="anonymous"
+              onContextMenu={preventMediaMenu}
+              onPlay={handlePlay}
+              onPause={handlePause}
+              onTimeUpdate={handleTimeUpdate}
+              onLoadedMetadata={handleLoadedMetadata}
+              onEnded={handleEnded}
+            />,
+            videoHost
+          )}
+          <div ref={videoParkingRef} className="video-player-parking" aria-hidden="true" />
 
           {isFullPlayer ? (
             <Suspense fallback={null}>
@@ -2318,6 +2344,8 @@ export function GlobalPlayerProvider({ children }) {
               isVideo={isVideo}
               loopMode={loopMode}
               mediaRef={mediaRef}
+              videoHost={videoHost}
+              videoParkingRef={videoParkingRef}
               meta={meta}
               muted={muted}
               paused={paused}
@@ -2384,6 +2412,8 @@ export function GlobalPlayerProvider({ children }) {
               hasPlaylist={queueTotal > 1}
               streamSrc={streamSrc}
               mediaRef={mediaRef}
+              videoHost={videoHost}
+              videoParkingRef={videoParkingRef}
               onPlay={handlePlay}
               onPause={handlePause}
               onTimeUpdate={handleTimeUpdate}

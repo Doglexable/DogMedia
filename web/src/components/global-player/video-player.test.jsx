@@ -20,7 +20,7 @@ describe("VideoPlayer", () => {
     label: "Video",
   };
 
-  it("renders video element, ShinyText title, controls, and metadata", () => {
+  it("renders persistent video host, ShinyText title, controls, and metadata", () => {
     const markup = renderToStaticMarkup(
       <VideoPlayer
         autoPlay={false}
@@ -65,8 +65,8 @@ describe("VideoPlayer", () => {
 
     expect(markup).toContain("video-player-root");
     expect(markup).toContain("DWI-REJEKI-UBE");
-    expect(markup).toContain("video-player-video");
-    expect(markup).toContain("/api/media/114/stream");
+    expect(markup).toContain("video-player-stage");
+    expect(markup).not.toContain("<video");
     expect(markup).toContain("shiny-text");
     expect(markup).not.toContain("magnet-wrapper");
     expect(markup).toContain('aria-keyshortcuts="Space"');

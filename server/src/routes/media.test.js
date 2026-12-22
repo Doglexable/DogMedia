@@ -47,6 +47,26 @@ describe("media resource id validation", () => {
 });
 
 describe("video encoding requests", () => {
+  it("keeps video Ori unavailable until its browser-safe file is ready", async () => {
+    const query = vi.fn(async (sql) => {
+      if (sql.includes("SELECT m.id, m.duration, m.mime_type, m.source_version")) {
+        return { rows: [{ id: 1675, duration: 9530, mime_type: "video/mp4", source_version: 1 }] };
+      }
+      return { rows: [] };
+    });
+    const app = Fastify();
+    app.decorate("pg", { query });
+    app.addHook("onRequest", async (request) => { request.accessTier = 100; });
+    await app.register(mediaRoutes, { prefix: "/api/media" });
+    try {
+      const response = await app.inject({ method: "POST", url: "/api/media/1675/playback-session", payload: { quality: "ori" } });
+      expect(response.statusCode).toBe(409);
+      expect(response.json().code).toBe("ORIGINAL_NOT_READY");
+    } finally {
+      await app.close();
+    }
+  });
+
   it("queues missing MED/HIGH without changing a ready LOW rendition", async () => {
     const query = vi.fn(async (sql, params) => {
       if (sql.includes("SELECT m.id, m.file_path, m.mime_type, m.content_kind, m.source_version, m.playback_status")) {

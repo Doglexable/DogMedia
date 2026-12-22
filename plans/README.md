@@ -1,11 +1,12 @@
 # Indeks rencana implementasi
 
-Diperbarui 2026-12-21. Tabel ini mencantumkan setiap file rencana di folder `plans/`. Nomor 001 dan 002 dipakai ulang untuk dua kelompok rencana berbeda; gunakan nama dan tautan file sebagai identitas. Nomor 038 tidak mempunyai file rencana.
+Diperbarui 2026-12-23. Tabel ini mencantumkan setiap file rencana di folder `plans/`. Nomor 001 dan 002 dipakai ulang untuk dua kelompok rencana berbeda; gunakan nama dan tautan file sebagai identitas. Nomor 038 tidak mempunyai file rencana.
 
 Status **Selesai (tercatat)** berasal dari indeks historis pada commit `8b7054e` dan bukan hasil pengujian ulang hari ini. **Ada di kode** berarti fitur yang direncanakan sudah ditemukan dalam kode, tetapi seluruh kriteria penerimaannya belum diaudit.
 
 ## Pekerjaan yang belum tuntas
 
+- [091 — audio Ori dan kontinuitas video web](091-browser-safe-original-video-and-single-web-player.md): kode dan tes otomatis ditambahkan; migrasi, backfill, dan penerimaan browser produksi tertunda.
 - [085 — perbaikan video mini player](085-fix-video-mini-player-freeze.md): preview langsung dan kontinuitas full ↔ mini diimplementasikan; uji browser interaktif tertunda.
 - [089 — pencarian subtitle gratis film dan anime](089-free-film-anime-subtitle-discovery.md): pencarian dan metadata web/server/Android diimplementasikan; adapter SubDL teruji langsung, alur akun dan GUI klien tertunda.
 - [090 — posisi dan gaya subtitle pemutar video](090-redesign-subtitle-safe-area.md): diimplementasikan di web, Android, dan desktop; uji GUI nyata lintas perangkat tertunda.
@@ -111,6 +112,7 @@ Status **Selesai (tercatat)** berasal dari indeks historis pada commit `8b7054e`
 | 088 | [Redesign katalog video dan foto di web, Android, dan desktop](088-redesign-video-photo-lists-cross-platform.md) | Sebagian berjalan; uji GUI manual tertunda |
 | 089 | [Cari subtitle gratis untuk film dan episode anime](089-free-film-anime-subtitle-discovery.md) | Jalur pertama dan metadata diimplementasikan; adapter SubDL teruji, GUI tertunda |
 | 090 | [Posisi dan gaya subtitle pemutar video](090-redesign-subtitle-safe-area.md) | Diimplementasikan; uji GUI manual tertunda |
+| 091 | [Audio Ori kompatibel browser dan satu elemen video web](091-browser-safe-original-video-and-single-web-player.md) | Sebagian berjalan; kode selesai, penerimaan produksi tertunda |
 
 ## Memperbarui indeks
 

@@ -340,13 +340,13 @@ describe("encoding worker retry and failure handling", () => {
       signal: controller.signal,
     });
 
-    expect(successfulProcessJob).toHaveBeenCalledWith({
+    expect(successfulProcessJob).toHaveBeenCalledWith(expect.objectContaining({
       dataDir: "/media",
       log,
       mediaId: 77,
       pg,
       sourceVersion: 1,
-    });
+    }));
     expect(redis.xack).toHaveBeenCalledWith("media:encoding", "media-encoders", "msg-success-1");
     expect(redis.xadd).not.toHaveBeenCalled();
   });

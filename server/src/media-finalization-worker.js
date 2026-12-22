@@ -4,7 +4,6 @@ import { normalizeCategoryCover, normalizeMediaCover } from "./category-cover.js
 import { parseStreamFields } from "./encoding-worker.js";
 import { MEDIA_FINALIZATION_GROUP, MEDIA_FINALIZATION_STREAM } from "./media-finalization-queue.js";
 import { probeDuration, probeMediaTags, resolveTrackOrder } from "./routes/media.js";
-import { normalizeMatroskaSource } from "./video-source-normalization.js";
 import { extractMediaSubtitles } from "./subtitles.js";
 import { enqueueEncodingQuality } from "./encoding-queue.js";
 
@@ -43,7 +42,7 @@ export async function processMediaFinalizationJob({
   pg,
   redis,
   sourceVersion,
-  normalizeVideoSource = normalizeMatroskaSource,
+  normalizeVideoSource = async () => null,
 }) {
   const { rows } = await pg.query(
     `SELECT m.*, c.cover_path

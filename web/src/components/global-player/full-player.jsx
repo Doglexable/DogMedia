@@ -64,7 +64,7 @@ function RepeatIcon({ mode }) {
 
 export function FullPlayer({
   currentMedia, duration, hasNext, hasPrev, isAudio, isImage, isVideo,
-  loopMode, mediaRef, meta, muted, paused, position, queueOpen, resumePos,
+  loopMode, mediaRef, videoHost, videoParkingRef, meta, muted, paused, position, queueOpen, resumePos,
   shuffleEnabled, sleepTimerRemaining, sleepTimerMode, hasPlaylist, streamSrc, thumbFailed, thumbSrc, volume, onAdvance,
   onChangeVolume, onEnded, onLoadedMetadata, onOpenQueue, onPause, onPlay,
   onPreventMenu, onResume, onSeek, onThumbError, onTimeUpdate, onToggleLoop,
@@ -532,6 +532,8 @@ export function FullPlayer({
         liked={liked}
         loopMode={loopMode}
         mediaRef={mediaRef}
+        videoHost={videoHost}
+        videoParkingRef={videoParkingRef}
         meta={meta}
         muted={muted}
         paused={paused}
