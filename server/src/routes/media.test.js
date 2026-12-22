@@ -85,6 +85,8 @@ describe("media browsing and ranges", () => {
     const result = await app.inject({ method: "GET", url: "/api/media/browse?q=Anime" });
     expect(result.statusCode).toBe(200);
     expect(sql).toContain("JOIN accessible_categories ac ON ac.id = m.category_id");
+    expect(sql).toContain("m.file_path <> ''");
+    expect(sql).toContain("m.mime_type IS NOT NULL");
     expect(sql).toMatch(/m\.id IN\s*\(\s*WITH matching_categories AS MATERIALIZED\s*\(\s*SELECT id FROM categories\s*WHERE lower\(name\) LIKE lower\(\$3\)/);
     expect(sql).toContain("UNION");
     expect(sql).toContain("JOIN media_assets media ON media.category_id = category.id");
@@ -965,6 +967,10 @@ describe("media mutations in accessible categories", () => {
       const allowed = await app.inject(upload(categoryId));
       expect(allowed.statusCode).toBe(201);
       expect(await readFile(join(categoryDir, `${mediaId}.mp3`), "utf8")).toBe("audio");
+      const uploadUpdate = query.mock.calls.find(([sql]) => sql.startsWith("UPDATE media_assets SET file_path"));
+      expect(uploadUpdate[0]).toContain("mime_type = $2::text");
+      expect(uploadUpdate[0]).toContain("$2::text LIKE 'video/%'");
+      expect(query.mock.calls.find(([sql]) => sql.startsWith("INSERT INTO media_assets"))[0]).toContain("'preparing'");
       expect(xadd).toHaveBeenCalledTimes(1);
     } finally {
       await app.close();

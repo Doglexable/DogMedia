@@ -10,6 +10,25 @@ import {
 } from "./encoding-worker.js";
 
 describe("encoding worker retry and failure handling", () => {
+  it("reclaims an interrupted urgent quality job after a worker restart", async () => {
+    const controller = new AbortController();
+    const processJob = vi.fn().mockResolvedValue({ created: 1 });
+    const redis = {
+      xgroup: vi.fn().mockResolvedValue("OK"),
+      xautoclaim: vi.fn().mockResolvedValueOnce([
+        "0-0", [["interrupted-low", ["mediaId", "277", "sourceVersion", "1", "quality", "low"]]],
+      ]),
+      xlen: vi.fn().mockResolvedValue(0),
+      xreadgroup: vi.fn(),
+      xack: vi.fn().mockImplementation(async () => { controller.abort(); return 1; }),
+    };
+    await runEncodingWorker({ consumer: "replacement-worker", dataDir: "/media", pg: { query: vi.fn() },
+      processJob, redis, signal: controller.signal });
+    expect(processJob).toHaveBeenCalledWith(expect.objectContaining({ mediaId: 277, sourceVersion: 1, quality: "low" }));
+    expect(redis.xack).toHaveBeenCalledWith("media:encoding:urgent", "media-encoders-urgent", "interrupted-low");
+    expect(redis.xreadgroup).not.toHaveBeenCalled();
+  });
+
   it("creates a playable MED video with audio when a 720p source requests HIGH", async () => {
     const dataDir = await mkdtemp(join(tmpdir(), "encoding-video-fallback-"));
     const queries = [];

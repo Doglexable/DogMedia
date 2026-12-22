@@ -381,8 +381,12 @@ export async function runEncodingWorker({
   while (!signal?.aborted) {
     let urgentMessages = [];
     try {
+      const reclaimed = await redis.xautoclaim(
+        URGENT_ENCODING_STREAM, URGENT_ENCODING_GROUP, consumer, DEFAULT_IDLE_MS, "0-0", "COUNT", 1
+      );
+      urgentMessages = reclaimed?.[1] || [];
       const urgentLength = typeof redis.xlen === "function" ? Number(await redis.xlen(URGENT_ENCODING_STREAM)) : 0;
-      if (urgentLength > 0) {
+      if (!urgentMessages.length && urgentLength > 0) {
         const response = await redis.xreadgroup("GROUP", URGENT_ENCODING_GROUP, consumer, "COUNT", 1, "BLOCK", 1, "STREAMS", URGENT_ENCODING_STREAM, ">");
         urgentMessages = response?.[0]?.[1] || [];
       }

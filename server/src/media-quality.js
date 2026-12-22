@@ -25,6 +25,7 @@ export function normalizeRequestedQuality(value, { defaultQuality = "ori" } = {}
 }
 
 export function mediaKind(mimeType = "") {
+  if (typeof mimeType !== "string") return null;
   if (mimeType.startsWith("audio/")) return "audio";
   if (mimeType.startsWith("video/")) return "video";
   if (mimeType.startsWith("image/")) return "image";

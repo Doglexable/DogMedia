@@ -357,7 +357,7 @@ async function persistMediaUpload({ fastify, request, reply, fields, lyrics = nu
   const providedTrackOrder = parseTrackOrder(fields.track_order);
 
   const { rows } = await fastify.pg.query(
-    "INSERT INTO media_assets (category_id, title, description, file_path, duration, mime_type, artists, track_order, original_filename) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING *",
+    "INSERT INTO media_assets (category_id, title, description, file_path, duration, mime_type, artists, track_order, original_filename, playback_status) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'preparing') RETURNING *",
     [fields.category_id, fields.title, fields.description || "", "", durationObj, null, providedArtists, providedTrackOrder, String(mainFileUpload.filename || "").slice(0, 512)]
   );
 
@@ -370,44 +370,52 @@ async function persistMediaUpload({ fastify, request, reply, fields, lyrics = nu
   }
   const filePath = join(categoryDir, storedName);
 
-  await pipeline(createReadStream(mainFileUpload.tempPath), createWriteStream(filePath));
-  await unlink(mainFileUpload.tempPath).catch(() => {});
-  const mimeType = mimeFromExt(filePath);
-  const artists = providedArtists;
-  const trackOrder = providedTrackOrder;
-  const contentKind = normalizeContentKind(fields.content_kind, mimeType);
+  let updated;
+  try {
+    await pipeline(createReadStream(mainFileUpload.tempPath), createWriteStream(filePath));
+    await unlink(mainFileUpload.tempPath).catch(() => {});
+    const mimeType = mimeFromExt(filePath);
+    const artists = providedArtists;
+    const trackOrder = providedTrackOrder;
+    const contentKind = normalizeContentKind(fields.content_kind, mimeType);
 
-  let coverPath = categoryRows[0].cover_path;
-  let thumbnailPath = null;
-  if (thumbUpload && (mimeType.startsWith("video/") || mimeType.startsWith("image/"))) {
-    try {
-      thumbnailPath = await normalizeMediaCover({
-        categoryId: fields.category_id,
-        mediaId,
-        dataDir: DATA_DIR,
-        inputPath: thumbUpload.tempPath,
-      });
-    } catch (err) {
-      request.log.debug({ err }, "uploaded media did not provide a usable item cover");
+    let coverPath = categoryRows[0].cover_path;
+    let thumbnailPath = null;
+    if (thumbUpload && (mimeType.startsWith("video/") || mimeType.startsWith("image/"))) {
+      try {
+        thumbnailPath = await normalizeMediaCover({
+          categoryId: fields.category_id,
+          mediaId,
+          dataDir: DATA_DIR,
+          inputPath: thumbUpload.tempPath,
+        });
+      } catch (err) {
+        request.log.debug({ err }, "uploaded media did not provide a usable item cover");
+      }
+    } else if (thumbUpload && !coverPath) {
+      try {
+        coverPath = await normalizeCategoryCover({
+          categoryId: fields.category_id,
+          dataDir: DATA_DIR,
+          inputPath: thumbUpload.tempPath,
+        });
+        await fastify.pg.query("UPDATE categories SET cover_path = $1 WHERE id = $2 AND cover_path IS NULL", [coverPath, fields.category_id]);
+      } catch (err) {
+        request.log.debug({ err }, "uploaded media did not provide a usable category cover");
+      }
     }
-  } else if (thumbUpload && !coverPath) {
-    try {
-      coverPath = await normalizeCategoryCover({
-        categoryId: fields.category_id,
-        dataDir: DATA_DIR,
-        inputPath: thumbUpload.tempPath,
-      });
-      await fastify.pg.query("UPDATE categories SET cover_path = $1 WHERE id = $2 AND cover_path IS NULL", [coverPath, fields.category_id]);
-    } catch (err) {
-      request.log.debug({ err }, "uploaded media did not provide a usable category cover");
-    }
+    await cleanupUploads(thumbUpload);
+
+    ({ rows: updated } = await fastify.pg.query(
+      "UPDATE media_assets SET file_path = $1, mime_type = $2::text, duration = $3, artists = $4, track_order = $5, thumbnail_path = $6, content_kind = $7, playback_status = CASE WHEN $2::text LIKE 'video/%' THEN 'preparing' ELSE 'ready' END, playback_error = NULL WHERE id = $8 RETURNING *",
+      [`${fields.category_id}/${storedName}`, mimeType, durationObj, artists, trackOrder, thumbnailPath, contentKind, mediaId]
+    ));
+  } catch (error) {
+    await fastify.pg.query("DELETE FROM media_assets WHERE id = $1 AND file_path = ''", [mediaId]).catch(() => {});
+    await unlink(filePath).catch(() => {});
+    await cleanupUploads(mainFileUpload, thumbUpload);
+    throw error;
   }
-  await cleanupUploads(thumbUpload);
-
-  const { rows: updated } = await fastify.pg.query(
-    "UPDATE media_assets SET file_path = $1, mime_type = $2, duration = $3, artists = $4, track_order = $5, thumbnail_path = $6, content_kind = $7, playback_status = CASE WHEN $2 LIKE 'video/%' THEN 'preparing' ELSE 'ready' END, playback_error = NULL WHERE id = $8 RETURNING *",
-    [`${fields.category_id}/${storedName}`, mimeType, durationObj, artists, trackOrder, thumbnailPath, contentKind, mediaId]
-  );
 
   if (lyrics) {
     await upsertUploadedLyrics(fastify.pg, mediaId, lyrics);
@@ -682,7 +690,7 @@ export default async function (fastify, options = {}) {
         array_to_string(ac.path_parts, ' / ') AS category_path
       FROM media_assets m
       JOIN accessible_categories ac ON ac.id = m.category_id
-      WHERE 1 = 1
+      WHERE m.file_path <> '' AND m.mime_type IS NOT NULL
     `;
     const params = [request.accessTier];
     query += " AND ($1 >= 100 OR m.playback_status = 'ready')";
@@ -737,7 +745,7 @@ export default async function (fastify, options = {}) {
     const type = ["audio", "music", "video", "photo", "image"].includes(rawType) ? rawType : "all";
 
     const params = [request.accessTier, request.user.id];
-    const clauses = ["($1 >= 100 OR m.playback_status = 'ready')"];
+    const clauses = ["m.file_path <> ''", "m.mime_type IS NOT NULL", "($1 >= 100 OR m.playback_status = 'ready')"];
     if (categoryId !== null) {
       params.push(categoryId);
       clauses.push(`m.category_id = $${params.length}`);

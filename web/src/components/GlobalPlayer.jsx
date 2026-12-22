@@ -119,6 +119,43 @@ export function GlobalPlayerProvider({ children }) {
   const prefetchedNextIdRef = useRef(null);
   const [currentMedia, setCurrentMedia] = useState(null);
   currentMediaRef.current = currentMedia;
+  const currentMediaId = currentMedia?.id;
+  const currentMediaNeedsRefresh = currentMedia?.mime_type?.startsWith("video/") && (
+    currentMedia.playback_status === "preparing"
+    || currentMedia.file_path?.toLowerCase().endsWith(".mkv")
+    || ["queued", "processing"].includes(currentMedia.encoding_status?.med?.status)
+  );
+  useEffect(() => {
+    if (!currentMediaId || !currentMediaNeedsRefresh) return undefined;
+    let stopped = false;
+    let loading = false;
+    const refresh = async () => {
+      if (loading) return;
+      loading = true;
+      try {
+        const fresh = await readMediaItem(await api(`/api/media/${currentMediaId}`));
+        if (stopped) return;
+        setCurrentMedia((previous) => {
+          if (previous?.id !== currentMediaId) return previous;
+          const oldQualities = (previous.available_qualities || []).join(",");
+          const newQualities = (fresh.available_qualities || []).join(",");
+          const oldMediumStatus = previous.encoding_status?.med?.status;
+          const newMediumStatus = fresh.encoding_status?.med?.status;
+          if (previous.file_path === fresh.file_path && previous.mime_type === fresh.mime_type
+            && previous.playback_status === fresh.playback_status && oldQualities === newQualities
+            && oldMediumStatus === newMediumStatus) return previous;
+          return { ...previous, ...fresh };
+        });
+      } catch {
+        // The player may be closed or access may change while encoding continues.
+      } finally {
+        loading = false;
+      }
+    };
+    refresh();
+    const timer = window.setInterval(refresh, 5_000);
+    return () => { stopped = true; window.clearInterval(timer); };
+  }, [currentMediaId, currentMediaNeedsRefresh]);
   const [lyrics, setLyrics] = useState(null);
   const [lyricsLoading, setLyricsLoading] = useState(false);
   const [categoryId, setCategoryId] = useState(null);
