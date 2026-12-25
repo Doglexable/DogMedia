@@ -157,6 +157,7 @@ export function VideoPlayer({
   const [hoverPercent, setHoverPercent] = useState(null);
   const [toast, setToast] = useState(null);
   const [isScrubbing, setIsScrubbing] = useState(false);
+  const [forcedRotationDeg, setForcedRotationDeg] = useState(90);
 
   const assControllerRef = useRef(null);
   const temporarySubtitleUrlsRef = useRef([]);
@@ -356,21 +357,29 @@ export function VideoPlayer({
     };
   }, []);
 
-  // For standalone PWA on mobile, attempt landscape orientation while video player is open
+  // Attempt landscape orientation on mobile/small screens while video player is open
   useEffect(() => {
-    const isStandalone =
-      typeof window !== "undefined" &&
-      (window.matchMedia?.("(display-mode: standalone)")?.matches ||
-        window.navigator?.standalone);
-
-    if (isStandalone) {
-      lockScreenToLandscape();
-    }
+    lockScreenToLandscape();
 
     return () => {
-      if (isStandalone) {
-        unlockScreenOrientation();
+      unlockScreenOrientation();
+    };
+  }, []);
+
+  // Auto-flip CSS landscape rotation (90deg / -90deg) using device tilt when OS keeps portrait viewport
+  useEffect(() => {
+    if (typeof window === "undefined" || typeof window.addEventListener !== "function") return;
+    const handleDeviceOrientation = (event) => {
+      if (typeof event.gamma !== "number") return;
+      if (event.gamma > 30) {
+        setForcedRotationDeg(90);
+      } else if (event.gamma < -30) {
+        setForcedRotationDeg(-90);
       }
+    };
+    window.addEventListener("deviceorientation", handleDeviceOrientation);
+    return () => {
+      window.removeEventListener("deviceorientation", handleDeviceOrientation);
     };
   }, []);
 
@@ -518,12 +527,26 @@ export function VideoPlayer({
   }, [controlsLocked, max, onSeek, position, showFeedbackToast]);
 
   // Scrubber hover & seek
+  const isCssRotatedLandscape = useCallback(() => {
+    return typeof window !== "undefined" && Boolean(
+      window.matchMedia?.("(max-width: 767px) and (orientation: portrait)")?.matches
+    );
+  }, []);
+
   const calculateScrubTime = useCallback((e) => {
-    if (!scrubberRef.current) return 0;
+    if (!scrubberRef.current) return { time: 0, percent: 0 };
     const rect = scrubberRef.current.getBoundingClientRect();
-    const percent = Math.min(Math.max((e.clientX - rect.left) / rect.width, 0), 1);
+    let raw;
+    if (isCssRotatedLandscape()) {
+      raw = forcedRotationDeg === -90
+        ? (rect.bottom - e.clientY) / Math.max(rect.height, 1)
+        : (e.clientY - rect.top) / Math.max(rect.height, 1);
+    } else {
+      raw = (e.clientX - rect.left) / Math.max(rect.width, 1);
+    }
+    const percent = Math.min(Math.max(raw, 0), 1);
     return { time: percent * max, percent: percent * 100 };
-  }, [max]);
+  }, [forcedRotationDeg, isCssRotatedLandscape, max]);
 
   const handleScrubberMouseMove = (e) => {
     if (controlsLocked) return;
@@ -557,7 +580,11 @@ export function VideoPlayer({
       // Double click!
       if (!cardRef.current) return;
       const rect = cardRef.current.getBoundingClientRect();
-      const relativeX = (e.clientX - rect.left) / rect.width;
+      const relativeX = isCssRotatedLandscape()
+        ? (forcedRotationDeg === -90
+          ? (rect.bottom - e.clientY) / Math.max(rect.height, 1)
+          : (e.clientY - rect.top) / Math.max(rect.height, 1))
+        : (e.clientX - rect.left) / Math.max(rect.width, 1);
       if (relativeX < 0.28) {
         handleSkipSeconds(-10);
       } else if (relativeX > 0.72) {
@@ -716,7 +743,7 @@ export function VideoPlayer({
   return (
     <div
       ref={rootRef}
-      className={`video-player-root ${conflict ? "has-connect-bar " : ""}${!showHud && !paused ? "video-player-root--hide-cursor" : ""} ${queueOpen ? "video-player-root--with-queue-sidebar" : ""}`}
+      className={`video-player-root ${conflict ? "has-connect-bar " : ""}${forcedRotationDeg === -90 ? "video-player-root--rotate-ccw " : ""}${!showHud && !paused ? "video-player-root--hide-cursor" : ""} ${queueOpen ? "video-player-root--with-queue-sidebar" : ""}`}
       onContextMenu={onPreventMenu}
       onClick={handleStageClick}
     >

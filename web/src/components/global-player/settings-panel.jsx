@@ -8,6 +8,7 @@ import { faXmark } from "@fortawesome/free-solid-svg-icons/faXmark";
 import { getQualityBitrateLabel } from "./player-controls";
 import { APP_VERSION_LABEL } from "../../version";
 import { visibleMediaQualities } from "../../media-quality";
+import { usePopoverClamp } from "./use-popover-clamp";
 
 const PLAYBACK_RATES = [0.5, 0.75, 1, 1.25, 1.5, 2];
 const QUALITY_OPTIONS = [
@@ -73,33 +74,8 @@ export function SettingsControl({
 
   useEffect(() => { if (disabled) setOpen(false); }, [disabled]);
 
-  // Clamp panel within viewport boundaries to prevent left/right screen overflow
-  useEffect(() => {
-    if (!open) return;
-    function clampPosition() {
-      const panel = panelRef.current;
-      if (!panel) return;
-      panel.style.setProperty("--panel-shift-x", "0px");
-      const rect = panel.getBoundingClientRect();
-      const margin = 12;
-      let shiftX = 0;
-
-      if (rect.left < margin) {
-        shiftX = margin - rect.left;
-      } else if (rect.right > window.innerWidth - margin) {
-        shiftX = (window.innerWidth - margin) - rect.right;
-      }
-
-      panel.style.setProperty("--panel-shift-x", `${Math.round(shiftX)}px`);
-    }
-
-    const frame = requestAnimationFrame(clampPosition);
-    window.addEventListener("resize", clampPosition);
-    return () => {
-      cancelAnimationFrame(frame);
-      window.removeEventListener("resize", clampPosition);
-    };
-  }, [open, activeTab]);
+  // Clamp panel within viewport boundaries to prevent screen overflow
+  usePopoverClamp(panelRef, open, { deps: [activeTab] });
 
   // Determine which tabs to show
   const visibleTabs = TABS.filter((t) => t.id !== "speed" || showSpeed);

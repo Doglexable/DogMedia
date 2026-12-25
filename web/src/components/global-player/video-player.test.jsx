@@ -208,4 +208,15 @@ describe("VideoPlayer", () => {
     expect(vaultCss).toContain("env(safe-area-inset-bottom)");
     expect(vaultCss).toMatch(/@media\s*\(max-height:\s*500px\)\s*and\s*\(orientation:\s*landscape\)/);
   });
+
+  it("wraps video player controls on narrow screens so right-side buttons do not clip", () => {
+    const vaultCss = readFileSync(new URL("../../vault-theme.css", import.meta.url), "utf8");
+
+    expect(vaultCss).toMatch(
+      /@media\s*\(max-width:\s*640px\)\s*\{[\s\S]*?\.video-player-controls-row\s*\{[^}]*flex-wrap:\s*wrap/
+    );
+    expect(vaultCss).toMatch(
+      /@media\s*\(max-width:\s*640px\)\s*\{[\s\S]*?\.video-player-controls-group\s*\{[^}]*flex-wrap:\s*wrap/
+    );
+  });
 });

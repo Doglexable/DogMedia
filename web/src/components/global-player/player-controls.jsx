@@ -17,6 +17,7 @@ import { faVolumeXmark } from "@fortawesome/free-solid-svg-icons/faVolumeXmark";
 import { faXmark } from "@fortawesome/free-solid-svg-icons/faXmark";
 import { getLoopButtonTitle } from "./player-utils";
 import { visibleMediaQualities } from "../../media-quality";
+import { usePopoverClamp } from "./use-popover-clamp";
 
 const SLEEP_TIMER_PRESETS = [5, 15, 30, 45, 60];
 const QUALITY_OPTIONS = [
@@ -96,6 +97,9 @@ export const SleepTimerControl = memo(function SleepTimerControl({
 }) {
   const [open, setOpen] = useState(false);
   const containerRef = useRef(null);
+  const popoverRef = useRef(null);
+
+  usePopoverClamp(popoverRef, open);
 
   useEffect(() => {
     if (!open) return;
@@ -156,7 +160,7 @@ export const SleepTimerControl = memo(function SleepTimerControl({
         <FontAwesomeIcon icon={faAlarmClock} />
         {active && <span className="player-sleep-badge">{badgeLabel}</span>}
       </button>
-      <div className="player-sleep-popover" aria-label="Sleep timer options">
+      <div ref={popoverRef} className="player-sleep-popover" aria-label="Sleep timer options">
         <div className="player-sleep-presets">
           <button
             type="button"
@@ -255,6 +259,9 @@ export function getQualityBitrateLabel(optValue, currentMedia) {
 export const QualityControl = memo(function QualityControl({ currentMedia, quality = "ori", actualQuality, onChangeQuality, variant = "ghost" }) {
   const [open, setOpen] = useState(false);
   const containerRef = useRef(null);
+  const popoverRef = useRef(null);
+
+  usePopoverClamp(popoverRef, open);
 
   useEffect(() => {
     if (!open) return;
@@ -310,7 +317,7 @@ export const QualityControl = memo(function QualityControl({ currentMedia, quali
         <span className="player-quality-badge">{activeOption.badge}</span>
       </button>
 
-      <div className="player-quality-popover" role="listbox" aria-label="Media quality options">
+      <div ref={popoverRef} className="player-quality-popover" role="listbox" aria-label="Media quality options">
         <div className="player-quality-header">
           <span>Quality</span>
           {activeBitrate && (
@@ -358,6 +365,9 @@ function getVolumeIcon(volume, muted) {
 export const VolumeControl = memo(function VolumeControl({ isImage, muted, volume = 1, onChangeVolume, onToggleMute }) {
   const [open, setOpen] = useState(false);
   const containerRef = useRef(null);
+  const popoverRef = useRef(null);
+
+  usePopoverClamp(popoverRef, open);
 
   useEffect(() => {
     if (!open) return;
@@ -407,7 +417,7 @@ export const VolumeControl = memo(function VolumeControl({ isImage, muted, volum
       >
         <FontAwesomeIcon icon={getVolumeIcon(safeVolume, muted)} />
       </button>
-      <div className="player-volume-popover" role="dialog" aria-label="Volume controls">
+      <div ref={popoverRef} className="player-volume-popover" role="dialog" aria-label="Volume controls">
         <button
           type="button"
           className="player-volume-popover-mute"

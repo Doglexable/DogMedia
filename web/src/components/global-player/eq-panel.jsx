@@ -3,6 +3,7 @@ import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faSliders } from "@fortawesome/free-solid-svg-icons/faSliders";
 import { GAIN_MIN, GAIN_MAX } from "./use-equalizer";
 import { SpotifyEqualizer } from "./spotify-equalizer";
+import { usePopoverClamp } from "./use-popover-clamp";
 
 /**
  * EqControl — button + popover panel for the 10-band Spotify-style equalizer.
@@ -36,6 +37,9 @@ export function EqControl({
 }) {
   const [open, setOpen] = useState(false);
   const containerRef = useRef(null);
+  const panelRef = useRef(null);
+
+  usePopoverClamp(panelRef, open);
 
   // Close on outside click or Escape
   useEffect(() => {
@@ -88,7 +92,7 @@ export function EqControl({
       </button>
 
       {open && (
-        <div className={`eq-panel ${variant === "video-ctrl" ? "eq-panel--video-ctrl" : ""} ${variant === "fullscreen" ? "eq-panel--fullscreen" : ""}`} role="dialog" aria-label="Equalizer">
+        <div ref={panelRef} className={`eq-panel ${variant === "video-ctrl" ? "eq-panel--video-ctrl" : ""} ${variant === "fullscreen" ? "eq-panel--fullscreen" : ""}`} role="dialog" aria-label="Equalizer">
           <SpotifyEqualizer
             gains={gains}
             eqBands={eqBands}

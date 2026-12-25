@@ -3,6 +3,7 @@ import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faClosedCaptioning } from "@fortawesome/free-solid-svg-icons/faClosedCaptioning";
 import { faCheck } from "@fortawesome/free-solid-svg-icons/faCheck";
 import { faWandMagicSparkles } from "@fortawesome/free-solid-svg-icons/faWandMagicSparkles";
+import { usePopoverClamp } from "./use-popover-clamp";
 
 export function formatLanguageLabel(langCode) {
   if (!langCode || langCode === "und") return "Unknown";
@@ -48,6 +49,9 @@ export function SubtitlesMenu({
 }) {
   const [open, setOpen] = useState(false);
   const menuRef = useRef(null);
+  const popoverRef = useRef(null);
+
+  usePopoverClamp(popoverRef, open, { deps: [subtitles.length, selectedSubtitleId, subtitleMode] });
 
   useEffect(() => {
     onOpenChange?.(open);
@@ -92,6 +96,7 @@ export function SubtitlesMenu({
 
       {open && (
         <div
+          ref={popoverRef}
           className="video-subtitles-popover"
           onClick={(e) => e.stopPropagation()}
           role="dialog"

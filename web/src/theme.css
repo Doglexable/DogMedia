@@ -7167,14 +7167,15 @@ a {
   .player-volume-popover {
     right: 0;
     width: 164px;
-    transform: translate(0, 6px);
+    max-width: calc(100vw - 24px);
+    transform: translate(var(--panel-shift-x, 0px), 6px);
   }
   .player-volume-popover::after {
     right: 13px;
     transform: rotate(45deg);
   }
   .player-volume-control--open .player-volume-popover {
-    transform: translate(0, 0);
+    transform: translate(var(--panel-shift-x, 0px), 0);
   }
   .player-sleep-control {
     width: 30px;
@@ -7186,15 +7187,17 @@ a {
   .player-sleep-popover {
     right: 0;
     width: 250px;
-    max-width: min(250px, calc(100vw - 20px));
-    transform: translateY(6px);
+    max-width: min(250px, calc(100vw - 24px));
+    max-height: min(72dvh, calc(100dvh - 100px));
+    overflow-y: auto;
+    transform: translate(var(--panel-shift-x, 0px), 6px);
   }
   .player-sleep-popover::after {
     right: 10px;
     transform: rotate(45deg);
   }
   .player-sleep-control--open .player-sleep-popover {
-    transform: translateY(0);
+    transform: translate(var(--panel-shift-x, 0px), 0);
   }
   .player-quality-control {
     width: 30px;
@@ -7206,20 +7209,24 @@ a {
   .player-quality-popover {
     right: 0;
     width: 150px;
-    transform: translate(0, 6px);
+    max-width: calc(100vw - 24px);
+    max-height: min(72dvh, calc(100dvh - 100px));
+    overflow-y: auto;
+    transform: translate(var(--panel-shift-x, 0px), 6px);
   }
   .player-quality-popover::after {
     right: 13px;
     transform: rotate(45deg);
   }
   .player-quality-control--open .player-quality-popover {
-    transform: translate(0, 0);
+    transform: translate(var(--panel-shift-x, 0px), 0);
   }
   .fullscreen-player .player-quality-popover,
   .player-quality-control--fullscreen .player-quality-popover {
     right: auto;
     left: 0;
-    transform: translate(0, 6px);
+    max-width: calc(100vw - 24px);
+    transform: translate(var(--panel-shift-x, 0px), 6px);
   }
   .fullscreen-player .player-quality-popover::after,
   .player-quality-control--fullscreen .player-quality-popover::after {
@@ -7229,7 +7236,7 @@ a {
   }
   .fullscreen-player .player-quality-control--open .player-quality-popover,
   .player-quality-control--fullscreen.player-quality-control--open .player-quality-popover {
-    transform: translate(0, 0);
+    transform: translate(var(--panel-shift-x, 0px), 0);
     opacity: 1;
     pointer-events: auto;
   }
