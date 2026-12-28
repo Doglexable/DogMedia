@@ -1410,6 +1410,35 @@ textarea {
   align-items: center;
   justify-content: center;
   pointer-events: none;
+  gap: clamp(24px, 4vw, 56px);
+}
+
+.video-player-center-skip-btn {
+  width: 52px;
+  height: 52px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 50%;
+  background: rgba(18, 19, 24, 0.52);
+  backdrop-filter: blur(12px);
+  color: rgba(255, 255, 255, 0.92);
+  font-size: 17px;
+  cursor: pointer;
+  pointer-events: auto;
+  transition: transform 0.18s ease, background 0.18s ease, opacity 0.18s ease;
+}
+
+.video-player-center-skip-btn:hover:not(:disabled) {
+  transform: scale(1.08);
+  background: rgba(225, 29, 72, 0.82);
+}
+
+.video-player-center-skip-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
 }
 
 .video-player-center-btn {
@@ -2043,6 +2072,11 @@ textarea {
     width: 52px;
     height: 52px;
     font-size: 18px;
+  }
+  .video-player-root .video-player-center-skip-btn {
+    width: 44px;
+    height: 44px;
+    font-size: 15px;
   }
   .video-player-root .video-player-controls-row {
     flex-wrap: nowrap;

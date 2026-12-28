@@ -799,8 +799,18 @@ export function VideoPlayer({
             </div>
           </div>
 
-          {/* Center Play/Pause Button */}
+          {/* Center Playback Controls */}
           <div className="video-player-hud-center">
+            <button
+              type="button"
+              className="video-player-center-skip-btn"
+              aria-label="Rewind 10 seconds"
+              title="Rewind 10 seconds"
+              disabled={controlsLocked}
+              onClick={(e) => { e.stopPropagation(); handleSkipSeconds(-10); }}
+            >
+              <FontAwesomeIcon icon={faArrowRotateLeft} />
+            </button>
             <button
               type="button"
               className="video-player-center-btn"
@@ -812,6 +822,16 @@ export function VideoPlayer({
               }}
             >
               <FontAwesomeIcon icon={paused ? faPlay : faPause} />
+            </button>
+            <button
+              type="button"
+              className="video-player-center-skip-btn"
+              aria-label="Forward 10 seconds"
+              title="Forward 10 seconds"
+              disabled={controlsLocked}
+              onClick={(e) => { e.stopPropagation(); handleSkipSeconds(10); }}
+            >
+              <FontAwesomeIcon icon={faArrowRotateRight} />
             </button>
           </div>
 
@@ -881,28 +901,6 @@ export function VideoPlayer({
                   onClick={() => onAdvance?.("prev")}
                 >
                   <FontAwesomeIcon icon={faBackwardStep} />
-                </button>
-
-                <button
-                  type="button"
-                  className="video-player-ctrl-btn"
-                  aria-label="Rewind 10 seconds"
-                  title="Rewind 10s (Left Arrow)"
-                  disabled={controlsLocked}
-                  onClick={() => handleSkipSeconds(-10)}
-                >
-                  <FontAwesomeIcon icon={faArrowRotateLeft} />
-                </button>
-
-                <button
-                  type="button"
-                  className="video-player-ctrl-btn"
-                  aria-label="Forward 10 seconds"
-                  title="Forward 10s (Right Arrow)"
-                  disabled={controlsLocked}
-                  onClick={() => handleSkipSeconds(10)}
-                >
-                  <FontAwesomeIcon icon={faArrowRotateRight} />
                 </button>
 
                 <button
